@@ -29,6 +29,10 @@ jobs:
           curl --retry 20 --retry-delay 1 --retry-connrefused -fsS http://127.0.0.1:4100/health
           curl --retry 20 --retry-delay 1 --retry-connrefused -fsS http://127.0.0.1:3100/ -o /dev/null
           ASSET_TEST_ENDPOINT=1 pnpm test
+      - name: Restore temporary DB and exercise image rollback
+        run: |
+          bash deploy/restore-drill.sh
+          bash deploy/rollback-drill.sh
       - if: always()
         run: docker compose down
   image:
@@ -50,6 +54,13 @@ jobs:
           docker buildx build --push --metadata-file "$RUNNER_TEMP/image.json" \
             -t "ghcr.io/wildprogrammer1000/synccanvas:$GITHUB_SHA" -f deploy/Dockerfile .
           echo "digest=$(jq -er '."containerimage.digest"' "$RUNNER_TEMP/image.json")" >> "$GITHUB_OUTPUT"
+      - name: Check the published digest in disposable Compose
+        env:
+          DIGEST: ${{ steps.publish.outputs.digest }}
+        run: |
+          image="ghcr.io/wildprogrammer1000/synccanvas@$DIGEST"
+          docker pull "$image"
+          bash deploy/image-check.sh "$image"
   deploy:
     needs: [verify, image]
     runs-on: ubuntu-latest
@@ -59,6 +70,7 @@ jobs:
       packages: read
       contents: read
     steps:
+      - uses: actions/checkout@v4
       - name: Deploy verified image to Lightsail
         env:
           DEPLOY_KEY: ${{ secrets.LIGHTSAIL_DEPLOY_KEY }}
@@ -76,5 +88,5 @@ jobs:
           echo "$GH_TOKEN" | ssh -T -o BatchMode=yes -o StrictHostKeyChecking=yes \
             -o UserKnownHostsFile="$RUNNER_TEMP/hosts" -i "$RUNNER_TEMP/key" \
             ubuntu@synccanvas.seungjuh.com "$DIGEST"
-          curl -fsS --retry 3 https://synccanvas.seungjuh.com/api/health
+          python3 deploy/smoke.py
           curl -fsS --retry 3 https://synccanvas.seungjuh.com/ -o /dev/null
