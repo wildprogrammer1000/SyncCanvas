@@ -1,0 +1,7 @@
+CREATE TABLE "BoardAsset" (
+  "boardId" TEXT NOT NULL REFERENCES "Board"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+  "id" TEXT NOT NULL,
+  "key" BYTEA NOT NULL,
+  "size" INTEGER NOT NULL,
+  PRIMARY KEY ("boardId", "id")
+);

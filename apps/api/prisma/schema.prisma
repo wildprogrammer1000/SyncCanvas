@@ -80,7 +80,18 @@ model BoardVersion {
   @@index([boardId, createdAt])
 }
 
+model BoardAsset {
+  boardId String
+  board   Board  @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  id      String
+  key     Bytes
+  size    Int
+
+  @@id([boardId, id])
+}
+
 model Board {
+  assets         BoardAsset[]
   assetNamespace String         @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   generation     Int            @default(0)
   versions       BoardVersion[]

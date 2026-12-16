@@ -5,13 +5,18 @@ createServer(async (req, res) => {
   const path = new URL(req.url, "http://localhost").pathname;
   const key = path.replace(/^\/seungjuh\//, "/");
   if (
-    !/^\/synccanvas-local\/boards\/[\w-]+\/[\w-]{43}\.(png|jpeg|webp)$/.test(
+    !/^\/synccanvas-local\/boards\/[\w-]+\/[\w-]{43}\.(png|jpeg|webp)(\.[0-9a-f]{64}\.enc)?$/.test(
       key,
     )
   )
     return res.writeHead(400).end();
   if (req.method === "PUT" && path !== key) {
-    if (req.headers["if-none-match"] !== "*") return res.writeHead(400).end();
+    if (
+      !key.endsWith(".enc") ||
+      req.headers["content-type"] !== "application/octet-stream" ||
+      req.headers["if-none-match"] !== "*"
+    )
+      return res.writeHead(400).end();
     if (objects.has(key))
       return res
         .writeHead(412, { "Content-Type": "application/xml" })
