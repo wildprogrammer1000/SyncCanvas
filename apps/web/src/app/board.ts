@@ -9,6 +9,7 @@ import {
   type Guides,
 } from "./arrange";
 import { boardAssets } from "./assets";
+import { output } from "./output";
 import { reviews, type Review } from "./reviews";
 import { localHistory, matchesReceipt } from "./history";
 import { presence, type Person } from "./presence";
@@ -877,6 +878,13 @@ export function mountBoard(
       };
       store.add([shape]);
       publish({ tool: "select", selected: [shape.id] });
+    },
+    async exportFile(format: "PNG" | "SVG", selected: boolean) {
+      const items = selected ? chosen() : panel.items;
+      const images = await assets.ready(
+        items.flatMap((s) => (s.type === "image" && s.asset ? [s.asset] : [])),
+      );
+      return output(items, images, format);
     },
     color(color: string) {
       if (!writable() || drag) return;

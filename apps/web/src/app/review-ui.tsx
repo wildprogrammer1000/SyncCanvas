@@ -268,6 +268,32 @@ export function ReviewTools({
       }
     }
   }
+  async function download(format: "PNG" | "SVG") {
+    if (!engine) return;
+    const abort = new AbortController();
+    controller.current = abort;
+    setBusy(true);
+    setError("");
+    try {
+      const blob = await engine.exportFile(format, selection);
+      if (abort.signal.aborted) return;
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download =
+        "SyncCanvas-" +
+        (selection ? "selection" : "board") +
+        "." +
+        format.toLowerCase();
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+      close();
+    } catch (e) {
+      if (!abort.signal.aborted) {
+        setBusy(false);
+        setError(message(e));
+      }
+    }
+  }
   const count = panel.notes.filter(
     (n) => !n.resolved && panel.items.some((s) => s.id === n.objectId),
   ).length;
@@ -291,6 +317,17 @@ export function ReviewTools({
       >
         <MessageSquare size={18} />
         {count > 0 && <span>{count}</span>}
+      </button>
+      <button
+        aria-label="내보내기"
+        title="내보내기"
+        disabled={!panel.items.length}
+        onClick={() => {
+          setSelection(false);
+          setMode("내보내기");
+        }}
+      >
+        <Download size={19} />
       </button>
       <button
         aria-label="단축키"
@@ -364,7 +401,42 @@ export function ReviewTools({
                 )}
               </div>
             </>
-          ) : null}
+          ) : (
+            <>
+              <label>
+                내보낼 범위
+                <select
+                  value={selection ? "selected" : "all"}
+                  onChange={(e) => setSelection(e.target.value === "selected")}
+                  disabled={busy}
+                >
+                  <option value="all">
+                    전체 보드 ({panel.items.length}개)
+                  </option>
+                  <option value="selected" disabled={!panel.selected.length}>
+                    선택 영역 ({panel.selected.length}개)
+                  </option>
+                </select>
+              </label>
+              <p>
+                흰색 배경에 16px 여백을 더합니다. 선택 표시, 댓글, 커서는
+                포함되지 않습니다.
+              </p>
+              <div className="row">
+                {(["PNG", "SVG"] as const).map((f) => (
+                  <button
+                    className="primary"
+                    disabled={busy}
+                    key={f}
+                    onClick={() => download(f)}
+                  >
+                    <Download size={17} />
+                    {f} 저장
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
           {error && <p role="alert">{error}</p>}
         </Modal>
       )}
