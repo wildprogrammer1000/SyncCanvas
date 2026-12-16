@@ -1,3 +1,4 @@
+import { automatic } from "./auto-layout";
 import * as Y from "yjs";
 import { project, encodePose, makeFrame } from "./frames";
 import { local, absolute, fonts, type Shape } from "./geometry";
@@ -108,6 +109,29 @@ export function objectStore(doc: Y.Doc, notify: (items: Shape[]) => void) {
         }
     }
   }
+  // Only prune ancestors affected by this edit, in the same undo transaction.
+  function prune(candidates: Set<string>) {
+    if (!candidates.size) return;
+    const counts = new Map<string, number>();
+    for (const row of objects.values()) {
+      if (!(row instanceof Y.Map)) continue;
+      const parent = row.get("parent");
+      if (typeof parent === "string")
+        counts.set(parent, (counts.get(parent) ?? 0) + 1);
+    }
+    const queue = [...candidates];
+    while (queue.length) {
+      const id = queue.pop()!,
+        row = objects.get(id);
+      if (!row || counts.get(id) || row.get("type") !== "group") continue;
+      const parent = row.get("parent");
+      objects.delete(id);
+      if (typeof parent === "string" && parent) {
+        counts.set(parent, (counts.get(parent) ?? 1) - 1);
+        queue.push(parent);
+      }
+    }
+  }
   return {
     add(items: Shape[]) {
       doc.transact(() => {
@@ -123,17 +147,27 @@ export function objectStore(doc: Y.Doc, notify: (items: Shape[]) => void) {
     remove(ids: string[]) {
       doc.transact(() => {
         migrate();
-        ids.forEach((id) => objects.delete(id));
+        const parents = new Set<string>();
+        for (const id of ids) {
+          const parent = objects.get(id)?.get("parent");
+          if (typeof parent === "string" && parent) parents.add(parent);
+          objects.delete(id);
+        }
+        prune(parents);
       });
     },
-    change(before: Shape[], after: Shape[]) {
+    change(before: Shape[], after: Shape[], bake = false) {
       doc.transact(() => {
         migrate();
+        const detached = new Set<string>();
         const moved = new Map<string, Shape>();
+        const previous = new Map(before.map((s) => [s.id, s]));
         after.forEach((s, i) => {
           const base = before[i],
             row = objects.get(s.id);
           if (!base || base.id !== s.id || !row) return;
+          if (base.parent && base.parent !== s.parent)
+            detached.add(base.parent);
           let pose = s;
           const anchor = origins.get(s.id);
           if (s.type === "group" && anchor) {
@@ -146,16 +180,32 @@ export function objectStore(doc: Y.Doc, notify: (items: Shape[]) => void) {
             moved.get(parent) ??
             origins.get(parent) ??
             (parent ? (objects.get(parent)?.toJSON() as Shape) : undefined);
+          const oldParent = previous.get(base.parent ?? "");
+          // A parent translation/rotation does not own its children's poses.
+          // Never overwrite a peer's concurrent child move with our drag snapshot.
+          const inherited =
+            oldParent &&
+            ref &&
+            base.relative &&
+            base.parent === s.parent &&
+            Math.abs(base.angle - oldParent.angle - (s.angle - ref.angle)) <
+              1e-8 &&
+            Math.abs(local(oldParent, base).x - local(ref, pose).x) < 1e-8 &&
+            Math.abs(local(oldParent, base).y - local(ref, pose).y) < 1e-8;
           const changed =
+            bake ||
             base.parent !== s.parent ||
             base.x !== s.x ||
             base.y !== s.y ||
             base.angle !== s.angle ||
             moved.has(parent);
+          // Moving a hug-sized frame must also rebase its stored dimensions:
+          // the intrinsic layout pass preserves the top-left, not the centre.
+          const setSize = bake || (automatic(s) && changed && !inherited);
           const value = changed ? encodePose(pose, ref) : s;
           for (const k of Object.keys(value) as (keyof Shape)[]) {
             if (k === "x" || k === "y" || k === "angle" || k === "relative") {
-              if (!changed) continue;
+              if (!changed || (!bake && inherited)) continue;
               const from = row.get(k),
                 to = value[k];
               if (
@@ -166,16 +216,22 @@ export function objectStore(doc: Y.Doc, notify: (items: Shape[]) => void) {
               )
                 continue;
               if (
+                !bake &&
                 !ref &&
                 !base.relative &&
                 base[k] === s[k] &&
                 s.type !== "group"
               )
                 continue;
-            } else if (base[k] === s[k]) continue;
+            } else if (
+              base[k] === s[k] &&
+              !(setSize && (k === "w" || k === "h") && row.get(k) !== s[k])
+            )
+              continue;
             row.set(k, value[k]);
           }
         });
+        prune(detached);
       });
     },
   };

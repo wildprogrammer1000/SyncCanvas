@@ -1,7 +1,7 @@
-import { applyMask, masks, selectable } from "./clipping";
-import { flags, withOpacity } from "./frames";
+import { applyMask, indexScene, selectable } from "./clipping";
+import { withOpacity } from "./frames";
 import { paint } from "./drawing";
-import { hit, type Shape, type View, type Point } from "./geometry";
+import { local, hit, type Shape, type View, type Point } from "./geometry";
 
 export function viewport(v: View, width: number, height: number) {
   return {
@@ -42,8 +42,12 @@ export function drawScene(
 ) {
   const pre = new Map(preview?.map((s) => [s.id, s]));
   const parents = new Map<string, number>();
-  const chain = masks(items),
-    { hidden } = flags(items);
+  const { chain, hidden } = indexScene(
+    preview?.some((s) => s.type === "frame")
+      ? items.map((s) => pre.get(s.id) ?? s)
+      : items,
+  );
+  const overlays: Shape[] = [];
   let count = 0;
   for (const item of items) {
     const s = withOpacity(pre.get(item.id) ?? item, parents);
@@ -64,18 +68,21 @@ export function drawScene(
       ctx.fillText(s.name || "프레임", -s.w / 2, -s.h / 2 - 7 / v.zoom);
       ctx.restore();
     }
+    if (active) overlays.push(s);
     paint(
       ctx,
       s,
       v.zoom,
-      active,
-      controls,
+      false,
+      false,
       s.type === "image" ? image(s.asset) : undefined,
     );
     if (s.parent) ctx.restore();
     count++;
   }
   for (const s of pre.values()) paint(ctx, s, v.zoom, false, false);
+  for (const s of overlays)
+    paint(ctx, s, v.zoom, true, controls, undefined, true);
   return count + pre.size;
 }
 
@@ -83,5 +90,18 @@ export function drawScene(
 // zoom-dependent line tolerance, including hits right at the canvas boundary.
 export function pickShape(items: Shape[], p: Point, z: number) {
   const allowed = selectable(items);
-  return items.findLast((s) => allowed(s, p) && hit(s, p, z));
+  return items.findLast((s) => {
+    if (hit(s, p, z)) return allowed(s, p);
+    if (s.type !== "frame") return false;
+    const q = local(s, p),
+      x = (q.x + s.w / 2) * z,
+      y = (q.y + s.h / 2) * z;
+    return (
+      x >= 0 &&
+      x <= (s.name || "프레임").length * 12 &&
+      y >= -22 &&
+      y < 0 &&
+      allowed(s, p)
+    );
+  });
 }

@@ -1,3 +1,4 @@
+import { automatic } from "./auto-layout";
 import { resizeTree } from "./constraints";
 import { IndexeddbPersistence } from "y-indexeddb";
 import { offlineName, prepareShell } from "./offline";
@@ -155,11 +156,11 @@ export function mountBoard(
     const state = flags(items);
     unavailable = new Set([...state.hidden, ...state.locked]);
     if (drag?.base.length && ["resize", "rotate", "move"].includes(drag.kind)) {
-      const ids = new Set(items.map((s) => s.id));
+      const ids = new Map(items.map((s) => [s.id, s.parent ?? ""]));
       if (
         drag.base.some(
           (s) =>
-            !ids.has(s.id) ||
+            ids.get(s.id) !== (s.parent ?? "") ||
             (panel.selected.includes(s.id) && unavailable.has(s.id)),
         )
       )
@@ -579,11 +580,12 @@ export function mountBoard(
     if (!leaf || deep) return leaf;
     const index = new Map(panel.items.map((s) => [s.id, s]));
     const path = [leaf];
-    while (path[0]!.parent) {
-      const parent = index.get(path[0]!.parent!);
+    while (path.at(-1)!.parent) {
+      const parent = index.get(path.at(-1)!.parent!);
       if (!parent) break;
-      path.unshift(parent);
+      path.push(parent);
     }
+    path.reverse();
     const i = path.findIndex((s) => panel.selected.includes(s.id));
     if (i >= 0) return path[Math.min(path.length - 1, i + (step ? 1 : 0))];
     const sibling = chosen()[0]?.parent;
@@ -736,7 +738,9 @@ export function mountBoard(
           const moving = new Set(g.base.map((s) => s.id));
           const result = snap(
             g.preview,
-            panel.items.filter((s) => !moving.has(s.id)),
+            panel.items.filter(
+              (s) => !moving.has(s.id) && !unavailable.has(s.id),
+            ),
             view.zoom,
           );
           g.preview = result.items;
@@ -827,7 +831,11 @@ export function mountBoard(
                 if (p?.id !== g.target?.id) s.parent = g.target?.id ?? "";
               }
           }
-          store.change(g.base, preview);
+          if (kind === "resize" && automatic(g.base[0])) {
+            preview[0]!.sizingX = "fixed";
+            preview[0]!.sizingY = "fixed";
+            store.change(g.base, preview, true);
+          } else store.change(g.base, preview);
         }
       } else if (panel.simulate && kind === "circle") {
         draft = preview[0]!;
@@ -843,7 +851,27 @@ export function mountBoard(
   function frameSelection() {
     wrapSelection("frame");
   }
-  function wrapSelection(type: "frame" | "group") {
+  function autoLayout() {
+    if (!writable() || input || drag || !chosen().length) return;
+    const items = chosen();
+    if (items.length === 1 && container(items[0]!)) {
+      const box = items[0]!;
+      store.change(
+        [box],
+        [
+          {
+            ...box,
+            type: "frame",
+            layout: "row",
+            sizingX: "hug",
+            sizingY: "hug",
+          },
+        ],
+      );
+    } else wrapSelection("frame", true);
+    canvas.focus();
+  }
+  function wrapSelection(type: "frame" | "group", flow = false) {
     if (!writable() || drag || input) return;
     const items = chosen();
     if (
@@ -852,6 +880,11 @@ export function mountBoard(
     )
       return;
     const box = fitted({ ...makeFrame(items), type }, items);
+    if (type === "frame")
+      box.name =
+        "프레임 " + (panel.items.filter((s) => s.type === "frame").length + 1);
+    if (flow)
+      Object.assign(box, { layout: "row", sizingX: "hug", sizingY: "hug" });
     doc.transact(() => {
       store.add([box]);
       store.change(
@@ -1039,7 +1072,9 @@ export function mountBoard(
       if (!first) return;
       const next = e.shiftKey
         ? panel.items.find((s) => s.id === first.parent)
-        : panel.items.find((s) => s.parent === first.id);
+        : panel.items.find(
+            (s) => s.parent === first.id && !unavailable.has(s.id),
+          );
       if (next && !unavailable.has(next.id)) {
         e.preventDefault();
         publish({ selected: [next.id] });
@@ -1049,6 +1084,11 @@ export function mountBoard(
     if (!mod && !e.altKey && e.code === "KeyF" && writable()) {
       e.preventDefault();
       setTool("frame");
+      return;
+    }
+    if (!mod && e.shiftKey && e.code === "KeyA" && writable()) {
+      e.preventDefault();
+      autoLayout();
       return;
     }
     if (mod && e.code === "Digit0") {
@@ -1212,6 +1252,7 @@ export function mountBoard(
       canvas.focus();
     },
     frameSelection,
+    autoLayout,
     unframe,
     fitContents() {
       const box = chosen()[0];
@@ -1235,11 +1276,32 @@ export function mountBoard(
         h,
         ...absolute(box, (w - box.w) / 2, (h - box.h) / 2),
       };
-      store.change(before, resizeTree(before, next));
+      if (automatic(box)) {
+        if (w !== box.w) next.sizingX = "fixed";
+        if (h !== box.h) next.sizingY = "fixed";
+      }
+      store.change(before, resizeTree(before, next), !!automatic(box));
     },
     style(patch: Partial<Omit<Shape, "id" | "type" | "parent" | "order">>) {
       if (!writable() || drag || input) return;
       const items = chosen();
+      if (items.length === 1 && patch.layout === "none") {
+        const before = subtree();
+        store.change(
+          before,
+          [
+            {
+              ...items[0]!,
+              layout: "none",
+              sizingX: "fixed",
+              sizingY: "fixed",
+            },
+            ...before.slice(1),
+          ],
+          true,
+        );
+        return;
+      }
       store.change(
         items,
         items.map((s) => {
@@ -1288,7 +1350,10 @@ export function mountBoard(
       publish({ tool: "select", selected: [shape.id] });
     },
     async exportFile(format: "PNG" | "SVG", selected: boolean) {
-      const items = selected ? subtree() : panel.items;
+      const hidden = flags(panel.items).hidden;
+      const items = (selected ? subtree() : panel.items).filter(
+        (s) => !hidden.has(s.id),
+      );
       const images = await assets.ready(
         items.flatMap((s) => (s.type === "image" && s.asset ? [s.asset] : [])),
       );
