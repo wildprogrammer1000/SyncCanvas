@@ -1,0 +1,28 @@
+{
+  "name": "synccanvas",
+  "private": true,
+  "packageManager": "pnpm@11.15.1",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "dev": "concurrently -k \"pnpm --filter api dev\" \"pnpm --filter web dev\"",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "vitest run",
+    "format": "prettier --write apps/*/src",
+    "infra:up": "docker compose up -d --wait",
+    "infra:down": "docker compose down",
+    "db:push": "pnpm --filter api db:push",
+    "db:generate": "pnpm --filter api db:generate",
+    "db:migrate": "pnpm --filter api exec prisma migrate deploy"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "prettier": "latest",
+    "vitest": "4",
+    "@playwright/test": "latest",
+    "concurrently": "latest",
+    "@types/node": "22"
+  }
+}
