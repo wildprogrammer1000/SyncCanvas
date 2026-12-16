@@ -107,7 +107,7 @@ test("고해상도 편집: 배율별 이동, Esc, 변형, 겹침, 한글 조합 
     await click(515, 376);
     await metric("W 150");
     await metric("회전 90°");
-    expect(await page.locator(".layers button").count()).toBe(4);
+    expect(await page.locator(".layers button[data-row]").count()).toBe(4);
   } finally {
     await browser.close();
   }

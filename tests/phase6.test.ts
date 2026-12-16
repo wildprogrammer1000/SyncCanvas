@@ -49,7 +49,9 @@ test("오프라인 재시작, 동시 편집 수렴, 버전 미리보기와 복�
     const b = await browser.newPage();
     const layers = async (p: Page, n: number) => {
       await expect
-        .poll(() => p.locator(".layers button").count(), { timeout: 8000 })
+        .poll(() => p.locator(".layers button[data-row]").count(), {
+          timeout: 8000,
+        })
         .toBe(n);
     };
     const button = (p: Page, name: string) =>
@@ -247,7 +249,9 @@ test("최종 인수: 아이디 초대 → 권한 전환 → 공동 편집 → �
       p.getByRole("button", { name, exact: true });
     const layers = async (p: Page, n: number) =>
       expect
-        .poll(() => p.locator(".layers button").count(), { timeout: 9000 })
+        .poll(() => p.locator(".layers button[data-row]").count(), {
+          timeout: 9000,
+        })
         .toBe(n);
     const add = async (p: Page, name: string, x: number) => {
       await button(p, name + " 추가").click();

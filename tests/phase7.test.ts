@@ -111,7 +111,9 @@ test("레이어 키보드 탐색, 선택·이동·삭제·복구, 초점과 연�
     await key("Shift+ArrowDown");
     await page.getByText("Y 360", { exact: true }).waitFor();
     await key("Delete");
-    await expect.poll(() => page.locator(".layers button").count()).toBe(2);
+    await expect
+      .poll(() => page.locator(".layers button[data-row]").count())
+      .toBe(2);
     await key("Control+z");
     await button("원 2").waitFor();
     await page.locator(".save.saved").waitFor();
@@ -125,7 +127,7 @@ test("레이어 키보드 탐색, 선택·이동·삭제·복구, 초점과 연�
     await key("ArrowRight");
     await key("Delete");
     await page.getByText("X 481", { exact: true }).waitFor();
-    expect(await page.locator(".layers button").count()).toBe(3);
+    expect(await page.locator(".layers button[data-row]").count()).toBe(3);
   } finally {
     await page.close();
     if (evidence) await page.video()?.saveAs(join(evidence, "keyboard.webm"));

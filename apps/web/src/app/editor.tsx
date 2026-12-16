@@ -657,6 +657,7 @@ export function Editor({
           )}
         </div>
         <LayerList
+          editable={canChange}
           items={items}
           selected={panel.selected}
           engine={engine.current}

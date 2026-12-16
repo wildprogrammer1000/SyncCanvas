@@ -149,16 +149,29 @@ export function mountBoard(
     cache,
   );
   const comments = reviews(doc, (notes) => publish({ notes, save: "pending" }));
+  let unavailable = new Set<string>();
   const store = objectStore(doc, (items) => {
+    const state = flags(items);
+    unavailable = new Set([...state.hidden, ...state.locked]);
     if (drag?.base.length && ["resize", "rotate", "move"].includes(drag.kind)) {
       const ids = new Set(items.map((s) => s.id));
-      if (drag.base.some((s) => !ids.has(s.id))) drag = null;
+      if (
+        drag.base.some(
+          (s) =>
+            !ids.has(s.id) ||
+            (panel.selected.includes(s.id) && unavailable.has(s.id)),
+        )
+      )
+        drag = null;
     }
     publish({
       items,
       save: "pending",
       selected: panel.selected.length
-        ? expand(items, panel.selected)
+        ? expand(
+            items,
+            panel.selected.filter((id) => !unavailable.has(id)),
+          )
         : panel.selected,
     });
   });
@@ -576,6 +589,7 @@ export function mountBoard(
     return (sibling && path.find((s) => s.parent === sibling)) || path[0];
   }
   function selection(id: string, shift: boolean) {
+    if (unavailable.has(id)) return panel.selected;
     const hit = expand(panel.items, [id]);
     const prev = panel.selected;
     return shift
@@ -1021,7 +1035,7 @@ export function mountBoard(
       const next = e.shiftKey
         ? panel.items.find((s) => s.id === first.parent)
         : panel.items.find((s) => s.parent === first.id);
-      if (next) {
+      if (next && !unavailable.has(next.id)) {
         e.preventDefault();
         publish({ selected: [next.id] });
       }
@@ -1128,11 +1142,60 @@ export function mountBoard(
       publish({ selected: selection(id, false) });
     },
     organize,
+    layer(id: string, patch: Pick<Shape, "name" | "hidden" | "locked">) {
+      const item = panel.items.find((s) => s.id === id);
+      if (
+        !item ||
+        !writable() ||
+        drag ||
+        input ||
+        unavailable.has(item.parent ?? "") ||
+        (item.locked && patch.name !== undefined)
+      )
+        return;
+      store.change([item], [{ ...item, ...patch }]);
+    },
+    dropLayer(id: string, target: string, where: "above" | "below" | "inside") {
+      if (
+        !writable() ||
+        drag ||
+        input ||
+        unavailable.has(id) ||
+        unavailable.has(target)
+      )
+        return;
+      const s = panel.items.find((s) => s.id === id),
+        t = panel.items.find((s) => s.id === target);
+      if (
+        !s ||
+        !t ||
+        descendants(panel.items, [id]).includes(t) ||
+        (where === "inside" && !container(t))
+      )
+        return;
+      const parent = where === "inside" ? target : (t.parent ?? "");
+      const siblings = panel.items.filter(
+        (x) => (x.parent ?? "") === parent && x !== s,
+      );
+      const at =
+        where === "inside"
+          ? siblings.length
+          : siblings.indexOf(t) + (where === "above" ? 1 : 0);
+      siblings.splice(at, 0, s);
+      store.change(
+        siblings,
+        siblings.map((x, order) =>
+          x === s ? { ...x, parent, order } : { ...x, order },
+        ),
+      );
+      publish({ selected: [id] });
+    },
     reparent(parent: string) {
       if (!writable() || drag || input) return;
       if (
         parent &&
-        (!panel.items.some((s) => s.id === parent && container(s)) ||
+        (unavailable.has(parent) ||
+          !panel.items.some((s) => s.id === parent && container(s)) ||
           subtree().some((s) => s.id === parent))
       )
         return;

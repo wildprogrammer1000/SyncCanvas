@@ -38,7 +38,7 @@ test("같은 링크의 역할, 실패와 재시도, 선택과 이동 취소, 동
     await Promise.all([enter(a, url, "편집자"), enter(b, url, "열람자")]);
     const canvas = a.locator("canvas"),
       other = b.locator("canvas");
-    const count = (p: Page) => p.locator(".layers button").count();
+    const count = (p: Page) => p.locator(".layers button[data-row]").count();
     const snapshot = () =>
       other.evaluate((c) => (c as HTMLCanvasElement).toDataURL());
     const before = await snapshot();

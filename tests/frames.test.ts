@@ -56,7 +56,7 @@ test("글꼴·반경·불투명도, 프레임 복제와 해제, 회전 스냅 �
     const canvas = p.locator("canvas");
     const click = (x: number, y: number) =>
       canvas.click({ position: { x, y } });
-    const layers = p.locator(".layers button");
+    const layers = p.locator(".layers button[data-row]");
     const number = async (label: string, n: number) => {
       const input = p.getByLabel(label);
       await input.fill(String(n));
