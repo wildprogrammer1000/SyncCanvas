@@ -193,48 +193,10 @@ nav button:last-child {
   border-left: 1px solid var(--line);
   margin-left: 3px;
 }
-.key-guide,
 .empty {
   pointer-events: none;
   user-select: none;
   color: #535a72;
-}
-.key-guide {
-  position: absolute;
-  left: 20px;
-  top: 20px;
-  display: grid;
-  grid-template-columns: auto 1fr;
-  align-items: center;
-  gap: 7px 9px;
-  font-size: 13px;
-  background: #ffffffed;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  padding: 12px 14px;
-}
-.key-guide dt {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.key-guide dt::after {
-  content: ":";
-  color: #858ba0;
-}
-.key-guide kbd {
-  width: 50px;
-  text-align: center;
-  font:
-    600 12px/21px ui-monospace,
-    monospace;
-  background: #f6f6fc;
-  border: 1px solid #dfe0ed;
-  border-bottom-width: 2px;
-  border-radius: 5px;
-  color: #434364;
-}
-.empty {
   top: 44%;
   text-align: center;
 }
@@ -580,11 +542,6 @@ header > b {
 @container (max-width: 735px) {
   .zoom {
     bottom: 88px;
-  }
-}
-@container (max-width: 950px) {
-  .stage:has(.notice) .key-guide {
-    top: 94px;
   }
 }
 .presence {

@@ -408,28 +408,6 @@ export function Editor({
             </div>
           )
         )}
-        <dl className="key-guide" aria-label="캔버스 조작 안내">
-          <dt>
-            <kbd>Shift</kbd>
-          </dt>
-          <dd>다중 선택</dd>
-          <dt>
-            <kbd>Wheel</kbd>
-          </dt>
-          <dd>확대·축소</dd>
-          <dt>
-            <kbd>Esc</kbd>
-          </dt>
-          <dd>
-            {tool === "text"
-              ? "텍스트 입력 취소"
-              : tool === "pan"
-                ? "화면 이동 취소"
-                : tool === "select"
-                  ? "드래그 취소 · 선택 해제"
-                  : "도형 그리기 취소"}
-          </dd>
-        </dl>
         <div className="zoom">
           <button
             title="축소"
