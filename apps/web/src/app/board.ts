@@ -1,3 +1,4 @@
+import { styleValues, styleFrom, usedFonts } from "./text-styles";
 import { textDraft } from "./rich-text";
 import type { Character } from "./geometry";
 import { metrics, fitText, sizeOf, layoutText } from "./typography";
@@ -195,6 +196,8 @@ export function mountBoard(
     }
   });
   void loadFont({ font: "noto" });
+  const styles = doc.getMap<{ name: string; value: Typography }>("textStyles");
+  styles.observe(() => publish({ save: "pending" }));
   const history = localHistory(doc, publish);
   function undo(redo = false) {
     if (!writable() || input || drag) return;
@@ -1341,6 +1344,80 @@ export function mountBoard(
         if (h !== box.h) next.sizingY = "fixed";
       }
       store.change(before, resizeTree(before, next), !!automatic(box));
+    },
+    textStyles() {
+      return [...styles].flatMap(([id, v]) =>
+        typeof v?.name === "string" && v.value ? [{ id, name: v.name }] : [],
+      );
+    },
+    saveTextStyle(name: string, id = crypto.randomUUID() as string) {
+      const s = chosen()[0];
+      if (!writable() || drag || input || s?.type !== "text" || !name.trim())
+        return;
+      const value = styleFrom(s);
+      const targets = panel.items.filter(
+        (t) =>
+          t.type === "text" &&
+          !unavailable.has(t.id) &&
+          (t.styleId === id || t.id === s.id),
+      );
+      doc.transact(() => {
+        styles.set(id, { name: name.trim().slice(0, 64), value });
+        store.change(
+          targets,
+          targets.map((t) =>
+            fitText({ ...t, box: t.box ?? "width", ...value, styleId: id }),
+          ),
+        );
+      });
+    },
+    applyTextStyle(id: string) {
+      if (!writable() || drag || input) return;
+      const v = styles.get(id)?.value;
+      if (id && !v) return;
+      const items = chosen().filter((s) => s.type === "text");
+      store.change(
+        items,
+        items.map((t) =>
+          v
+            ? fitText({
+                ...t,
+                box: t.box ?? "width",
+                ...styleValues(v),
+                styleId: id,
+              })
+            : { ...t, styleId: "" },
+        ),
+      );
+    },
+    replaceFont(from: string, font: string) {
+      if (!writable() || drag || input || font === from) return;
+      const items = panel.items.filter(
+        (s) =>
+          s.type === "text" && !unavailable.has(s.id) && usedFonts(s).has(from),
+      );
+      doc.transact(() => {
+        store.change(
+          items,
+          items.map((s) =>
+            (s.font ?? "system") === from
+              ? fitText({ ...s, font, size: sizeOf(s), box: s.box ?? "width" })
+              : s,
+          ),
+        );
+        for (const s of items) {
+          let start = 0;
+          for (const run of s.runs ?? []) {
+            const end = start + run.insert.length;
+            if (run.attributes?.font === from)
+              store.format(s, start, end, { font });
+            start = end;
+          }
+        }
+        for (const [id, v] of styles)
+          if (v?.value?.font === from)
+            styles.set(id, { ...v, value: { ...v.value, font } });
+      });
     },
     formatRange(s: Shape, start: number, end: number, patch: Character) {
       if (

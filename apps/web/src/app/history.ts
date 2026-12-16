@@ -5,10 +5,13 @@ export function localHistory(
   notify: (state: { canUndo: boolean; canRedo: boolean }) => void,
 ) {
   // The store uses null for local transactions. Remote updates have a provider origin.
-  const manager = new Y.UndoManager(doc.getMap("objects"), {
-    trackedOrigins: new Set([null]),
-    captureTimeout: 0,
-  });
+  const manager = new Y.UndoManager(
+    [doc.getMap("objects"), doc.getMap("textStyles")],
+    {
+      trackedOrigins: new Set([null]),
+      captureTimeout: 0,
+    },
+  );
   const refresh = () =>
     notify({ canUndo: manager.canUndo(), canRedo: manager.canRedo() });
   manager.on("stack-item-added", refresh);
