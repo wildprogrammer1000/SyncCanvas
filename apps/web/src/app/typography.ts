@@ -232,7 +232,20 @@ export function layoutText(s: Shape): Layout {
       p.x += dx;
       p.y = dy + row.y + row.height / 2 + p.size * 0.36;
       if (spaces && /^\s/.test(p.text)) dx += extra / spaces;
-      pieces.push(p);
+      const prev = pieces.at(-1);
+      if (
+        !spaces &&
+        prev &&
+        prev.y === p.y &&
+        prev.font === p.font &&
+        prev.color === p.color &&
+        prev.link === p.link &&
+        prev.decoration === p.decoration
+      ) {
+        prev.text += p.text;
+        prev.end = p.end;
+        prev.w += p.w;
+      } else pieces.push(p);
     }
   }
   const result = {
