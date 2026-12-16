@@ -9,9 +9,13 @@ export function objectStore(doc: Y.Doc, notify: (items: Shape[]) => void) {
       const s = entry.toJSON() as Shape;
       if (
         s.id === id &&
-        ["rect", "circle", "line", "text"].includes(s.type) &&
+        ["rect", "circle", "line", "text", "image"].includes(s.type) &&
         typeof s.text === "string" &&
         typeof s.color === "string" &&
+        (!s.group || typeof s.group === "string") &&
+        (s.type !== "image" ||
+          (typeof s.asset === "string" &&
+            /^[a-zA-Z0-9_-]{43}\.(png|jpeg|webp)$/.test(s.asset))) &&
         [s.x, s.y, s.w, s.h, s.angle, s.order].every(Number.isFinite) &&
         s.w > 0 &&
         s.h > 0

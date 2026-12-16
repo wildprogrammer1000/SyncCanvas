@@ -9,7 +9,7 @@
     "dev": "concurrently -k \"pnpm --filter api dev\" \"pnpm --filter web dev\"",
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
-    "test": "vitest run",
+    "test": "vitest run --maxWorkers=2",
     "format": "prettier --write apps/*/src",
     "infra:up": "docker compose up -d --wait",
     "infra:down": "docker compose down",
