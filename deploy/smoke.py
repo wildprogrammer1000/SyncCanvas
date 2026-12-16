@@ -56,8 +56,13 @@ if __name__ == "__main__":
         client.close()
     client, response = request("/")
     try:
+        if response.status != 200:
+            raise RuntimeError(f"/: HTTP {response.status}")
         csp = response.getheader("Content-Security-Policy", "")
         if "frame-ancestors 'none'" not in csp or response.getheader("X-Frame-Options") != "DENY":
             raise RuntimeError("Missing frame protection")
+        if response.getheader("Permissions-Policy") != "camera=(), microphone=(), geolocation=()":
+            raise RuntimeError("Missing permissions policy")
+        print("Homepage, private metrics and security headers verified")
     finally:
         client.close()

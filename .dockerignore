@@ -12,3 +12,4 @@
 !apps/web/*.mjs
 !apps/web/src/**
 !apps/web/public/**
+!deploy/nginx.conf

@@ -27,5 +27,6 @@ COPY --from=build --chown=node:node /app/apps/web/.next/standalone/ ./
 COPY --from=build /app/apps/web/.next/static ./apps/web/.next/static
 COPY --from=build /app/apps/web/public ./apps/web/public
 RUN mkdir -p /api/apps/api/.board-assets && chown node:node /api/apps/api/.board-assets
+COPY deploy/nginx.conf /etc/synccanvas/nginx.conf
 USER node
 CMD ["node","apps/web/server.js"]
