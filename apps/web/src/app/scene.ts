@@ -1,3 +1,4 @@
+import { withOpacity } from "./frames";
 import { paint } from "./drawing";
 import { hit, type Shape, type View, type Point } from "./geometry";
 
@@ -39,9 +40,10 @@ export function drawScene(
   area?: Area,
 ) {
   const pre = new Map(preview?.map((s) => [s.id, s]));
+  const parents = new Map<string, number>();
   let count = 0;
   for (const item of items) {
-    const s = pre.get(item.id) ?? item;
+    const s = withOpacity(pre.get(item.id) ?? item, parents);
     pre.delete(item.id);
     const active = selected.has(s.id);
     if (area && !active && !visible(s, area)) continue;
