@@ -182,3 +182,151 @@ test("두 계정 화면: 멤버 초대 및 권한 상속, 강등·퇴장 시 열
     await browser.close();
   }
 }, 45000);
+
+test("요금제: 소유자만 변경 가능하고 예약 시트를 포함해 하향 한도를 검사한다", async () => {
+  const [owner, admin, ...others] = await Promise.all(
+    Array.from({ length: 6 }, account),
+  );
+  const path = "/workspaces/" + (await owner!.me()).spaces[0]!.id;
+  const checkout = path + "/demo-checkout";
+  const plan = { plan: "enterprise", annual: false };
+  await owner!.call(checkout, "POST", { plan: "team", annual: false });
+  const invite = await owner!.call(path + "/invitations", "POST", {
+    username: admin!.username,
+    role: "ADMIN",
+  });
+  await admin!.call(path + "/invitations/" + invite.id + "/respond", "POST", {
+    accept: true,
+  });
+  await admin!.call(checkout, "POST", plan, 403);
+  await owner!.call(checkout, "POST", { ...plan, card: "unexpected" }, 400);
+  expect(await owner!.call(checkout, "POST", plan)).toEqual({
+    ...plan,
+    seats: 20,
+  });
+  for (const { username } of others)
+    await owner!.call(path + "/invitations", "POST", {
+      username,
+      role: "EDITOR",
+    });
+  await owner!.call(checkout, "POST", { plan: "starter", annual: false }, 409);
+  expect((await owner!.me()).spaces[0]).toMatchObject({
+    ...plan,
+    seats: 20,
+    used: 2,
+    reserved: 4,
+  });
+}, 30000);
+
+test("연간 Team 모의 결제 후 워크스페이스 복귀 및 모바일 비회원 체험", async () => {
+  const owner = await account();
+  const browser = await chromium.launch({ channel: "chrome" });
+  try {
+    const root = "http://127.0.0.1:3100";
+    const page = await browser.newPage();
+    page.setDefaultTimeout(9000);
+    await page.addInitScript(
+      (t) => sessionStorage.setItem("sync.session", t),
+      owner.token,
+    );
+    const orders: unknown[] = [];
+    page.on("request", (r) => {
+      if (r.url().endsWith("/demo-checkout")) orders.push(r.postDataJSON());
+    });
+    await page.goto(root);
+    await page.locator(".billing-link").click();
+    await page.getByRole("button", { name: "시트 추가" }).click();
+    await page.getByText("₩34,000", { exact: false }).first().waitFor();
+    await page.getByRole("button", { name: /연간/ }).click();
+    await page.getByRole("link", { name: "Team 선택" }).click();
+    await page.getByText(/실제 결제나 자동 청구/).waitFor();
+    await page.getByRole("button", { name: "테스트 정보 채우기" }).click();
+    await page.getByText("₩326,400", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "시트 추가" }).click();
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "₩374,400 결제하기" }).click();
+    await page.getByRole("dialog", { name: "구매 성공" }).waitFor();
+    expect(orders).toEqual([{ plan: "team", annual: true, seats: 7 }]);
+    await page.getByText("워크스페이스로 이동").click();
+    expect(await page.locator(".billing-link").innerText()).toContain("Team");
+    expect((await owner.me()).spaces[0]).toMatchObject({
+      seats: 7,
+      plan: "team",
+      annual: true,
+    });
+    const guest = await browser.newPage({
+      viewport: { width: 390, height: 844 },
+    });
+    guest.setDefaultTimeout(9000);
+    await guest.goto(root + "/pricing");
+    await guest.getByRole("link", { name: "Enterprise 선택" }).click();
+    await guest.getByRole("button", { name: "테스트 정보 채우기" }).click();
+    await guest.getByLabel("카드 번호").fill("1111");
+    await guest.getByRole("checkbox").check();
+    await guest.locator(".purchase").click();
+    await guest.getByText(/예시 카드만/).waitFor();
+    await guest.getByRole("button", { name: "테스트 정보 채우기" }).click();
+    await guest.locator(".purchase").click();
+    await guest.getByRole("dialog", { name: "구매 성공" }).waitFor();
+    await guest.getByText("데모 보드 체험하기").click();
+    await guest.waitForURL(root + "/?demo=1");
+  } finally {
+    await browser.close();
+  }
+}, 40000);
+
+test("Starter: 개인 편집 1석, 열람 초대 및 기존 편집 링크 하향 적용", async () => {
+  const [owner, guest] = await Promise.all([account(), account()]);
+  const space = (await owner.me()).spaces[0]!;
+  expect(space).toMatchObject({ plan: "starter", seats: 1, used: 1 });
+  const path = "/workspaces/" + space.id,
+    checkout = path + "/demo-checkout";
+  const board = await owner.call(path + "/boards", "POST", { name: "개인" });
+  const url = "/boards/" + board.id;
+  expect((await owner.call(url)).viewerOnlySharing).toBe(true);
+  await owner.call(
+    url + "/invites",
+    "POST",
+    { role: "EDITOR", minutes: 60 },
+    403,
+  );
+  await owner.call(
+    path + "/invitations",
+    "POST",
+    { username: guest.username, role: "EDITOR" },
+    409,
+  );
+  for (const [plan, seats] of [
+    ["starter", 2],
+    ["team", 4],
+    ["team", 5.5],
+    ["enterprise", 21],
+  ])
+    await owner.call(checkout, "POST", { plan, seats, annual: false }, 400);
+  const viewer = await owner.call(url + "/invites", "POST", {
+    role: "VIEWER",
+    minutes: 60,
+  });
+  expect(
+    (await guest.call("/accept", "POST", { token: viewer.token })).role,
+  ).toBe("VIEWER");
+  await owner.call(checkout, "POST", { plan: "team", annual: false });
+  const editor = await owner.call(url + "/invites", "POST", {
+    role: "EDITOR",
+    minutes: 60,
+  });
+  expect(
+    (await guest.call("/accept", "POST", { token: editor.token })).role,
+  ).toBe("EDITOR");
+  await owner.call(checkout, "POST", { plan: "starter", annual: false });
+  expect((await guest.call(url)).role).toBe("VIEWER");
+  expect((await owner.call(url + "/invites"))[0].role).toBe("VIEWER");
+  const invite = await owner.call(path + "/invitations", "POST", {
+    username: guest.username,
+    role: "VIEWER",
+  });
+  await guest.call(path + "/invitations/" + invite.id + "/respond", "POST", {
+    accept: true,
+  });
+  expect((await owner.me()).spaces[0]).toMatchObject({ used: 1, reserved: 0 });
+});
