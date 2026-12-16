@@ -1,4 +1,5 @@
 import { isTrial, redis, trialKey, saveTrial } from "./demo";
+import { connectionOpened, saved, reconnected } from "./metrics";
 import { migratePoints } from "./migrate-points";
 import {
   Server,
@@ -66,6 +67,7 @@ function receipt(document: Document) {
   );
 }
 async function persist(document: Document) {
+  const start = performance.now();
   const { id, generation } = address(document.name),
     state = Buffer.from(Y.encodeStateAsUpdate(document)),
     ack = receipt(document);
@@ -87,9 +89,11 @@ async function persist(document: Document) {
       ).count
     )
       return;
+    saved(start, true);
     receipts.set(document, ack);
     document.broadcastStateless(ack);
   } catch (error) {
+    saved(start, false);
     console.error(
       "Board persistence failed",
       error instanceof Error ? error.name : "unknown",
@@ -102,6 +106,10 @@ export const server = new Server({
   debounce: 450,
   maxDebounce: 2000,
   async onStateless({ document, connection, payload }) {
+    if (payload === "reconnected" && !connection.context.countedReconnect) {
+      connection.context.countedReconnect = true;
+      reconnected();
+    }
     if (payload === "save-status")
       connection.sendStateless(receipts.get(document) ?? "pending");
     if (
@@ -138,7 +146,7 @@ export const server = new Server({
     }
   },
   async connected({ connection }) {
-    await check(connection);
+    if (await check(connection)) connectionOpened();
   },
   async beforeHandleMessage({ connection, update }) {
     const message = new IncomingMessage(update);

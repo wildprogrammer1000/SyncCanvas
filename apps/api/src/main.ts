@@ -24,6 +24,7 @@ import { Prisma } from "@prisma/client";
 import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { redis, createTrial } from "./demo";
+import { metrics } from "./metrics";
 import {
   db,
   parse,
@@ -66,6 +67,9 @@ class AppController {
   @Get("health") async health() {
     await db.$queryRaw`SELECT 1`;
     return { database: "ok", redis: await redis.ping() };
+  }
+  @Get("health/metrics") stats() {
+    return metrics();
   }
   @Post("demos") trial() {
     return createTrial();
