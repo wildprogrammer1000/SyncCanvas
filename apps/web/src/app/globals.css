@@ -908,3 +908,37 @@ header > b {
 .delete-board .confirm-delete:hover {
   background: #90232b;
 }
+
+.workspace .info {
+  flex: none;
+  max-height: 58%;
+  overflow: auto;
+}
+.shape-fields {
+  margin: 12px 0;
+  display: grid;
+  gap: 7px;
+  font-size: 13px;
+}
+.shape-fields label,
+.shape-fields > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+.shape-fields :is(input, select) {
+  width: 84px;
+  height: 32px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 4px 6px;
+  background: #f8f9fc;
+}
+.shape-fields button {
+  justify-content: center;
+  padding: 8px;
+  flex: auto;
+  color: var(--accent);
+  background: #f1efff;
+}

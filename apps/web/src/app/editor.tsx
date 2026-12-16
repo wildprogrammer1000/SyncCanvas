@@ -1,4 +1,5 @@
 "use client";
+import { Properties } from "./properties";
 import { LayerList } from "./layers";
 import { request, message } from "./api";
 import { Versions } from "./versions";
@@ -606,6 +607,14 @@ export function Editor({
                       items={items.filter((s) => selectedIds.has(s.id))}
                     />
                   )}
+                  {engine.current && (
+                    <Properties
+                      all={items}
+                      key={panel.selected.join(":")}
+                      items={items.filter((s) => selectedIds.has(s.id))}
+                      engine={engine.current}
+                    />
+                  )}
                   {item.type !== "image" && (
                     <div className="swatches">
                       {colors.map((color, i) => (
@@ -721,11 +730,17 @@ export function Editor({
           ) : (
             <>
               <p>
-                선택 후 모서리로 크기를, 위쪽 핸들로 회전을 조절하세요. 텍스트는
+                선택 후 모서리로 크기를, 위쪽 핸들로 회전을 조절하세요. Ctrl
+                또는 Alt를 누른 채 회전하면 15°씩 맞춥니다. 텍스트는
                 더블클릭으로 수정합니다. Shift + Enter는 줄바꿈입니다. Space
                 또는 휠 버튼 드래그로 이동하고 Shift + 1로 전체를 봅니다.
                 Ctrl/Cmd + D는 복제, Delete는 삭제입니다. 동기화는 DB 저장
                 확인과 다릅니다.
+              </p>
+              <p>
+                Shift로 여러 요소를 선택하고 프레임을 만들면 함께 이동·회전할 수
+                있습니다. 레이어에서 들여쓴 요소를 선택하면 개별 편집할 수
+                있습니다. 프레임 해제는 내용물을 남기고, 삭제는 함께 지웁니다.
               </p>
               <b>공동 편집 규칙</b>
               <p>

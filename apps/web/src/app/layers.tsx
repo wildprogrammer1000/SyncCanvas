@@ -1,6 +1,8 @@
-import { Layers } from "lucide-react";
+import { hierarchy } from "./frames";
+import { Frame, Layers } from "lucide-react";
 import {
   memo,
+  useMemo,
   useLayoutEffect,
   useRef,
   useState,
@@ -17,10 +19,23 @@ type Props = {
   engine: ReturnType<typeof mountBoard> | null;
 };
 export const LayerList = memo(function LayerList({
-  items,
+  items: source,
   selected,
   engine,
 }: Props) {
+  const { items, depth, indices } = useMemo(() => {
+    const depth = new Map<string, number>();
+    const indices = new Map(source.map((s, i) => [s.id, i]));
+    for (const s of source)
+      depth.set(s.id, s.parent ? (depth.get(s.parent) ?? 0) + 1 : 0);
+    return {
+      items: source.some((s) => s.parent)
+        ? hierarchy(source, true).reverse()
+        : source,
+      depth,
+      indices,
+    };
+  }, [source]);
   const list = useRef<HTMLDivElement>(null);
   const [scroll, setScroll] = useState(0),
     [height, setHeight] = useState(0);
@@ -138,7 +153,10 @@ export const LayerList = memo(function LayerList({
                 >
                   <button
                     data-row={i}
-                    style={{ height: rowHeight }}
+                    style={{
+                      height: rowHeight,
+                      paddingLeft: 10 + Math.min(6, depth.get(s.id) ?? 0) * 14,
+                    }}
                     tabIndex={i === tab ? 0 : -1}
                     aria-pressed={ids.has(s.id)}
                     aria-describedby="layer-keys"
@@ -148,12 +166,16 @@ export const LayerList = memo(function LayerList({
                       engine?.select(s.id, e.shiftKey, e.detail === 0)
                     }
                   >
-                    <i style={{ background: s.color }} />
+                    {s.type === "frame" ? (
+                      <Frame aria-hidden size={16} color={s.color} />
+                    ) : (
+                      <i style={{ background: s.color }} />
+                    )}
                     {s.group && <Layers size={14} aria-hidden="true" />}
                     <span>
                       {s.type === "text"
                         ? s.text
-                        : labels[s.type] + " " + (index + 1)}
+                        : labels[s.type] + " " + (indices.get(s.id)! + 1)}
                     </span>
                   </button>
                 </div>
