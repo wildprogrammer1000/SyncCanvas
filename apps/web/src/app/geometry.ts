@@ -44,6 +44,7 @@ export type Typography = Character & {
   list?: "none" | "bullet" | "number";
   limit?: number;
   styleId?: string;
+  kerning?: "normal" | "none";
 };
 export const corner = (s: Shape) => Math.min(s.radius ?? 0, s.w / 2, s.h / 2);
 export type Shape = Point &

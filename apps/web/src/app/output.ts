@@ -2,7 +2,7 @@ import { layoutText } from "./typography";
 import { readyFonts } from "./webfonts";
 import { applyMask, masks } from "./clipping";
 import { flags, withOpacity } from "./frames";
-import { fontFamily, corner, bounds, type Shape } from "./geometry";
+import { absolute, fontFamily, corner, bounds, type Shape } from "./geometry";
 import { paint } from "./drawing";
 const ns = "http://www.w3.org/2000/svg";
 function node(tag: string, attrs: Record<string, number | string>) {
@@ -22,7 +22,32 @@ export async function output(
   if (!items.length) throw Error("내보낼 객체가 없습니다.");
   const parents = new Map<string, number>();
   items = items.map((s) => withOpacity(s, parents));
-  const { l, r, t, b } = bounds(items.filter((s) => chain(s).next().done)),
+  const { l, r, t, b } = bounds(
+      items
+        .filter((s) => chain(s).next().done)
+        .map((s) => {
+          if (s.type !== "text" || !s.size || s.crop || s.box !== "fixed")
+            return s;
+          const layout = layoutText(s),
+            w = Math.max(s.w, layout.w),
+            h = Math.max(s.h, layout.h);
+          return {
+            ...s,
+            w,
+            h,
+            ...absolute(
+              s,
+              (w - s.w) / 2,
+              (h - s.h) *
+                (s.valign === "bottom"
+                  ? -0.5
+                  : s.valign === "middle"
+                    ? 0
+                    : 0.5),
+            ),
+          };
+        }),
+    ),
     pad = 16,
     x = Math.floor(l) - pad,
     y = Math.floor(t) - pad,
@@ -137,6 +162,7 @@ export async function output(
               "font-family": p.family,
               "font-weight": p.weight,
               "font-style": p.italic ? "italic" : "normal",
+              "font-kerning": p.kerning,
               "letter-spacing": p.spacing,
               "text-decoration":
                 p.link && p.decoration === "none" ? "underline" : p.decoration,

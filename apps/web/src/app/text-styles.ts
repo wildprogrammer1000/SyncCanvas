@@ -6,6 +6,7 @@ export function styleValues(s: Typography): Typography {
     size: Number(s.size) || 16,
     weight: Number(s.weight) || 400,
     italic: !!s.italic,
+    kerning: s.kerning === "none" ? "none" : "normal",
     lineUnit: s.lineUnit === "%" || s.lineUnit === "px" ? s.lineUnit : "auto",
     line: Number(s.line) || 0,
     tracking: Number(s.tracking) || 0,

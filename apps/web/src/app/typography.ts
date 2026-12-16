@@ -24,6 +24,7 @@ export function metrics(s: Shape, c: Character = s) {
   const family = fontFamily(c);
   return {
     family,
+    kerning: s.kerning === "none" ? ("none" as const) : ("normal" as const),
     italic,
     size,
     spacing,
@@ -83,6 +84,7 @@ export function layoutText(s: Shape): Layout {
   } = s;
   const key = JSON.stringify([
     revision,
+    s.kerning,
     text,
     runs,
     font,
@@ -112,6 +114,7 @@ export function layoutText(s: Shape): Layout {
   const base = metrics(s);
   function measure(value: string, m: Style) {
     ctx.font = m.font;
+    ctx.fontKerning = m.kerning;
     ctx.letterSpacing = m.spacing + "px";
     return Math.max(0, ctx.measureText(value).width);
   }
@@ -168,7 +171,8 @@ export function layoutText(s: Shape): Layout {
       )
         flush(false);
       if (used + w <= width) {
-        add(token, m, offset, (offset += token.length));
+        add(token, m, offset, offset + token.length);
+        offset += token.length;
         continue;
       }
       let chunk = "",
