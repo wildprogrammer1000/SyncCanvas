@@ -294,6 +294,7 @@ export function mountBoard(
       if (state) {
         publish({ status: "online" });
         provider.sendStateless("save-status");
+        if (!editable && canvas.clientWidth < 700) fitAll();
       }
     },
     onUnsyncedChanges: ({ number }) => publish({ syncing: number > 0 }),
@@ -504,7 +505,29 @@ export function mountBoard(
         : [...prev, ...hit]
       : hit;
   }
+  const fingers = new Map<number, Point>();
+  let gesture: { distance: number; center: Point; view: View } | undefined;
+  function touchPair() {
+    const [a, b] = [...fingers.values()];
+    if (!a || !b) return;
+    return {
+      distance: Math.max(1, Math.hypot(b.x - a.x, b.y - a.y)),
+      center: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+      view,
+    };
+  }
   function down(e: PointerEvent) {
+    if (e.pointerType === "touch" && !editable) {
+      canvas.setPointerCapture(e.pointerId);
+      fingers.set(e.pointerId, pos(e));
+      if (fingers.size > 1) {
+        cancel();
+        stop();
+        gesture = touchPair();
+        return;
+      }
+    }
+
     if (
       drag ||
       ![0, 1].includes(e.button) ||
@@ -521,7 +544,10 @@ export function mountBoard(
     e.preventDefault();
     const start = world(view, pos(e)),
       previous = panel.selected;
-    let kind: Drag["kind"] = space || e.button === 1 ? "pan" : panel.tool;
+    let kind: Drag["kind"] =
+      space || e.button === 1 || (!editable && e.pointerType === "touch")
+        ? "pan"
+        : panel.tool;
     let base: Shape[] = [],
       handle: Drag["handle"];
     if (kind === "select") {
@@ -568,6 +594,24 @@ export function mountBoard(
     draw();
   }
   function move(e: PointerEvent) {
+    if (fingers.has(e.pointerId)) {
+      fingers.set(e.pointerId, pos(e));
+      const pair = touchPair();
+      if (gesture && pair) {
+        const v = zoomAt(
+          gesture.view,
+          gesture.center,
+          (gesture.view.zoom * pair.distance) / gesture.distance,
+        );
+        setView({
+          ...v,
+          x: v.x + pair.center.x - gesture.center.x,
+          y: v.y + pair.center.y - gesture.center.y,
+        });
+        return;
+      }
+    }
+
     const g = drag;
     if (!g || g.id !== e.pointerId) return;
     const end = (g.end = world(g.view, pos(e))),
@@ -636,7 +680,12 @@ export function mountBoard(
     }
     draw();
   }
+  function release(e: PointerEvent) {
+    if (fingers.delete(e.pointerId)) gesture = touchPair();
+  }
   function up(e: PointerEvent) {
+    release(e);
+
     if (!drag || drag.id !== e.pointerId) return;
     move(e);
     const g = drag;
@@ -658,6 +707,14 @@ export function mountBoard(
           g.shift ? [...g.previous, ...hits] : hits,
         ),
       });
+    } else if (
+      kind === "pan" &&
+      e.pointerType === "touch" &&
+      !editable &&
+      Math.hypot(b.x - a.x, b.y - a.y) * view.zoom < 4
+    ) {
+      const s = pick(a);
+      publish({ selected: s ? selection(s.id, false) : [] });
     } else if (kind !== "pan" && writable()) {
       if (kind === "resize" || kind === "rotate" || kind === "move") {
         if (Math.hypot(a.x - b.x, a.y - b.y) * view.zoom >= 1)
@@ -807,8 +864,10 @@ export function mountBoard(
   canvas.onpointerdown = down;
   canvas.onpointermove = move;
   canvas.onpointerup = up;
-  canvas.onpointercancel = cancel;
-  canvas.onlostpointercapture = cancel;
+  canvas.onpointercancel = canvas.onlostpointercapture = (e) => {
+    release(e);
+    if (drag?.id === e.pointerId) cancel();
+  };
   canvas.ondblclick = (e) => {
     const item = pick(world(view, pos(e)));
     if (panel.tool === "select" && item?.type === "text") edit(item);

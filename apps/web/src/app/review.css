@@ -124,3 +124,65 @@
     width: 85%;
   }
 }
+@media (max-width: 780px) {
+  .viewing.workspace {
+    min-width: 0;
+    grid-template-columns: 100%;
+    grid-template-rows: 58px minmax(0, 1fr);
+  }
+  .viewing.workspace > aside,
+  .viewing.workspace .history,
+  .viewing.workspace .people,
+  .viewing.workspace header button:has(.lucide-book-open),
+  .viewing.workspace nav {
+    display: none;
+  }
+  .viewing.workspace header {
+    height: 58px;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .viewing.workspace header > b {
+    max-width: none;
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .viewing.workspace .role-name {
+    display: block;
+    font-size: 12px;
+    color: var(--accent);
+  }
+  .viewing.workspace .zoom {
+    bottom: 20px;
+    right: 12px;
+  }
+  .viewing.workspace .review-tools {
+    top: 12px;
+    right: 12px;
+  }
+  .landing .login {
+    grid-template-columns: 1fr;
+  }
+  .landing .art {
+    display: none;
+  }
+  .landing .login > div:first-child {
+    padding: 22px;
+  }
+}
+
+@media (max-width: 780px) {
+  .viewing.workspace .status {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+.review-modal {
+  max-height: 90dvh;
+  overflow: auto;
+}
