@@ -3,7 +3,7 @@ import "dotenv/config";
 import { VersionsController } from "./versions";
 import { SharingController } from "./sharing";
 import { AssetsController } from "./assets";
-import { TeamController, locked } from "./team";
+import { TeamController, locked, manager } from "./team";
 import {
   Controller,
   Get,
@@ -284,6 +284,25 @@ class AppController {
       expiresAt,
       username: user.username,
     };
+  }
+  @Delete("boards/:id")
+  async deleteBoard(@auth() header: string, @Param("id") id: string) {
+    const { userId } = await identity(header);
+    const { workspaceId } = await access(userId, id, true);
+    if (!workspaceId) throw new NotFoundException();
+    await locked(workspaceId, async (tx) => {
+      await manager(tx, workspaceId, userId);
+      const rows = await tx.$queryRaw<
+        { id: string }[]
+      >`SELECT id FROM "Board" WHERE id=${id} AND "workspaceId"=${workspaceId} FOR UPDATE`;
+      if (!rows.length) throw new NotFoundException();
+      // Legacy invitations and grants predate the cascading share relations.
+      await tx.boardGrant.deleteMany({ where: { boardId: id } });
+      await tx.invite.deleteMany({ where: { boardId: id } });
+      await tx.board.delete({ where: { id } });
+    });
+    await recheck(id);
+    return { id };
   }
   @Patch("boards/:id") async change(
     @auth() header: string,

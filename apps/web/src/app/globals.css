@@ -891,3 +891,20 @@ header > b {
     border: 2px solid Highlight;
   }
 }
+
+.manage .delete-action {
+  color: #b0323a;
+  margin-bottom: 16px;
+}
+.delete-board p {
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+  margin: 16px 0 24px;
+}
+.delete-board .confirm-delete {
+  background: #b0323a;
+  color: white;
+}
+.delete-board .confirm-delete:hover {
+  background: #90232b;
+}

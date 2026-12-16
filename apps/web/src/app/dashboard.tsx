@@ -7,6 +7,7 @@ import {
   X,
   Mail,
   Archive,
+  Trash2,
   Folder,
   LayoutGrid,
   Users,
@@ -50,7 +51,12 @@ export function Dashboard({ account }: { account: Account }) {
     ),
     [filter, filterBy] = useState("all");
   const [modal, show] = useState<
-      "새 보드" | "새 폴더" | "새 워크스페이스" | "보드 관리" | null
+      | "새 보드"
+      | "새 폴더"
+      | "새 워크스페이스"
+      | "보드 관리"
+      | "보드 삭제"
+      | null
     >(null),
     [target, setTarget] = useState<Board>();
   const [error, setError] = useState(""),
@@ -140,6 +146,32 @@ export function Dashboard({ account }: { account: Account }) {
         await refresh();
       }
       show(null);
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function deleteBoard(board: Board) {
+    setBusy(true);
+    setError("");
+    try {
+      await request("/boards/" + board.id, "DELETE");
+      ++seq.current;
+      setMe((current) => ({
+        ...current,
+        spaces: current.spaces.map((s) =>
+          s.id === space.id
+            ? { ...s, boards: s.boards.filter((b) => b.id !== board.id) }
+            : s,
+        ),
+      }));
+      show(null);
+      await clearOffline(me.username, board.id).catch(() =>
+        setError(
+          "보드는 삭제됐지만 이 기기에 오프라인 사본이 남아 있을 수 있습니다.",
+        ),
+      );
     } catch (e) {
       setError(message(e));
     } finally {
@@ -412,8 +444,40 @@ export function Dashboard({ account }: { account: Account }) {
           refresh={refresh}
         />
       )}
-      {modal && (
-        <Modal onDismiss={() => show(null)}>
+      {modal === "보드 삭제" && target && (
+        <Modal
+          key="delete"
+          className="delete-board"
+          label="보드 삭제"
+          onDismiss={busy ? undefined : () => open("보드 관리", target)}
+        >
+          <h2>보드를 삭제할까요?</h2>
+          <p>
+            <strong>{target.name}</strong> 보드와 모든 버전이 영구 삭제되고 공유
+            링크도 사용할 수 없게 됩니다. 이 작업은 되돌릴 수 없습니다.
+          </p>
+          {error && <p role="alert">{error}</p>}
+          <div className="row">
+            <button
+              className="right"
+              autoFocus
+              disabled={busy}
+              onClick={() => open("보드 관리", target)}
+            >
+              취소
+            </button>
+            <button
+              className="confirm-delete"
+              disabled={busy}
+              onClick={() => deleteBoard(target)}
+            >
+              {busy ? "삭제 중…" : "영구 삭제"}
+            </button>
+          </div>
+        </Modal>
+      )}
+      {modal && modal !== "보드 삭제" && (
+        <Modal onDismiss={busy ? undefined : () => show(null)}>
           <h2>{modal}</h2>
           <form
             className="manage"
@@ -451,6 +515,17 @@ export function Dashboard({ account }: { account: Account }) {
               </label>
             )}
             {error && <p role="alert">{error}</p>}
+            {target && manage && (
+              <button
+                className="delete-action"
+                type="button"
+                disabled={busy}
+                onClick={() => open("보드 삭제", target)}
+              >
+                <Trash2 size={16} />
+                보드 삭제
+              </button>
+            )}
             <div className="row">
               {target && (
                 <button
