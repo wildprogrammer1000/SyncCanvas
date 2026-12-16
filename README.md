@@ -1,5 +1,19 @@
 # SyncCanvas
 
+**Phase 8 · 공개 체험과 운영 검증** — [포트폴리오 색인](portfolio/README.md) · [협업 시연](portfolio/p8-demo.mp4) · [아키텍처·ERD·복구 기록](portfolio/10-phase8.md)
+
+**Phase 7 · 대형 보드와 키보드 편집** — [측정 보고서](portfolio/09-phase7.md) · [키보드 시연](portfolio/p7-keyboard.mp4) · [측정값](portfolio/p7/summary.json)
+
+캔버스에서 **L**을 누르면 레이어 목록으로 이동합니다. **↑/↓** 또는 **Home/End**로 탐색하고 **Enter/Space**로 선택하면 캔버스에 초점이 돌아옵니다. 방향키로 1단위, Shift와 함께 10단위씩 이동하고 Delete로 삭제합니다. 열람자는 탐색과 선택만 가능합니다. 성능 측정은 `pnpm bench:p7`, 기존 기록 검증은 `node apps/web/bench/check.mjs`로 실행합니다.
+
+**Phase 6 · 오프라인과 버전 복구** — [재현 절차와 저장 비용](portfolio/08-phase6.md)
+
+로그인한 편집자는 연결이 끊겨도 작업할 수 있습니다. 같은 브라우저의 유효한 로그인 세션에서 보드를 다시 열면 로컬 변경을 불러오고, 재접속 시 권한과 문서 세대를 확인한 뒤 병합합니다. 상단 **버전 기록**에서 워크스페이스 편집자 이상은 버전을 저장하고 미리 볼 수 있습니다. 소유자·관리자가 복원하면 직전 상태도 자동 저장됩니다.
+
+**Phase 5 · 리뷰와 결과물 공유** — [사용법·검증](portfolio/07-phase5.md) · [30초 시연](portfolio/p5-demo.mp4) · [PNG](portfolio/p5-board.png) · [SVG](portfolio/p5-board.svg)
+
+객체를 여러 개 선택하면 오른쪽 속성에서 그룹화·정렬·간격 맞춤을 사용할 수 있습니다. 캔버스 오른쪽 위에서 이미지 추가, 객체별 댓글·멘션, PNG·SVG 내보내기와 단축키 안내를 엽니다. 모바일 열람자는 두 손가락으로 확대할 수 있습니다.
+
 **[요금제와 모의 결제](http://127.0.0.1:3100/pricing)** — Starter(개인 무료·1석), Team(월 29,000원·기본 5석, 추가 1석당 월 5,000원), Enterprise(월 99,000원·20석)는 예시 요금제입니다. 연간 선택 시 20% 할인을 적용합니다.
 
 결제 화면에서 **테스트 정보 채우기** → 주문 확인 동의 → 결제하기 → 구매 성공 팝업 순으로 체험합니다. 실제 결제나 자동 청구는 없으며 주문자·카드 정보는 서버에 보내지 않습니다. 비회원은 데모 보드로 이동합니다. 로그인한 소유자가 결제하면 해당 워크스페이스의 요금제, 결제 주기, 시트 한도가 변경됩니다. 사용 및 예약 시트가 새 한도를 넘으면 변경할 수 없습니다.
@@ -12,7 +26,13 @@
 
 이전 단계 — [조작·객체 명세](portfolio/04-phase3.md) · [편집 시연](portfolio/p3-demo.mp4) — [기획서](portfolio/01-phase-plan.md) · [편집 규칙](portfolio/02-phase1.md) · [ERD·권한표·API 명세](portfolio/03-phase2.md) · [기존 데모 영상](portfolio/p0-demo.mp4)
 
-아이디(한글·영문·숫자·밑줄 3~24자, 영문 대소문자 구분 없음) 중복 확인 → 회원가입 → 새 보드 → 공유에서 요금제에 따라 편집자 또는 열람자 링크를 발급합니다. 별도 브라우저 프로필에서 링크를 열고 다른 계정으로 로그인해 초대를 수락하세요. 만료·회수 시 해당 링크로 얻은 권한도 사라집니다. 기존 [데모](http://127.0.0.1:3100/?demo=1)는 계정과 분리된 공개 체험이며 민감한 내용을 입력하지 마세요.
+아이디(한글·영문·숫자·밑줄 3~24자, 영문 대소문자 구분 없음) 중복 확인 → 회원가입 → 새 보드 → **공유**에서 소유자와 관리자가 보드별 링크를 켜고 끕니다.
+
+- **초대받은 사용자**(기본): 아이디를 입력해 초대하면 해당 계정의 ‘공유받은 보드’에 바로 표시됩니다. 로그인해야 하며 별도 수락은 필요 없습니다. 목록에서 개별 권한을 지정하거나 초대를 취소합니다.
+- **모든 사람**: 링크가 있다면 비회원도 기본 권한으로 참여합니다. 공개 상태에서는 사용자별 설정 대신 공통 권한을 적용합니다. 링크를 전달받은 사람도 접근할 수 있습니다.
+- **권한**: 처음에는 읽기 전용입니다. Team·Enterprise는 편집 가능을 선택할 수 있습니다. 워크스페이스 멤버에게는 기존 멤버 역할이 우선합니다. 링크를 끄면 게스트 접근은 중단되지만 주소와 초대 목록은 보존됩니다. 기존 기간제 초대 링크는 새 공유 설정을 처음 활성화하면 회수됩니다.
+
+[데모 체험](http://127.0.0.1:3100/?demo=1)은 시작할 때마다 별도 보드를 만듭니다. 생성 후 최대 2시간만 유지되며 링크를 받은 누구나 편집할 수 있습니다. 민감한 내용을 입력하지 마세요.
 
 사각형·원·선·텍스트를 추가하고 선택 도구로 클릭하거나 범위를 드래그합니다. 휠은 포인터 중심 줌, Shift + 1은 전체 보기, Space + 드래그는 화면 이동, Esc는 취소입니다. 상단에서 참여자와 DB 저장 상태를 확인합니다. 이름표와 점선은 상대의 커서와 선택입니다. Ctrl/Cmd + Z로 내 작업만 취소하고 Shift를 더해 다시 실행합니다. DB 저장 실패 시 창을 닫지 말고 다시 저장하세요.
 
@@ -48,13 +68,22 @@ pnpm dev
 
 ## Lightsail 운영 배포
 
+SyncCanvas는 기술 포트폴리오 시연용입니다. 기존 개인 Lightsail 인스턴스 한 대에서 웹·API·협업 서버와 PostgreSQL·Redis를 함께 운영하고, 이미지는 기존 S3·CloudFront를 사용합니다. 별도 상시 스테이징이나 관리형 DB를 추가하지 않고 로컬과 CI에서 배포 전 검증을 진행합니다.
+
 서비스: [SyncCanvas](https://synccanvas.seungjuh.com) · [API 상태](https://synccanvas.seungjuh.com/api/health)
 
 - 기능 브랜치와 PR은 CI만 실행합니다. `main` 푸시(병합 포함) 또는 명시적인 `deploy-*` 태그 푸시에서 [워크플로](.github/workflows/ci.yml)가 [운영 이미지](deploy/Dockerfile)를 GHCR에 빌드합니다. 테스트와 이미지 빌드가 모두 성공해야 배포합니다. 태그는 해당 커밋을 운영에 반영하므로 검증된 릴리스에만 사용하세요.
 - 서버의 [운영 Compose](compose.production.yaml)는 프로젝트 이름이 `synccanvas`입니다. 웹·API·협업은 각각 루프백 13100·14100·14101에만 바인딩하고 PostgreSQL과 Redis는 전용 Docker 네트워크에서만 사용합니다. 개발용 Compose와 별개입니다.
 - [Nginx](deploy/nginx.conf)가 HTTPS, /api/, /ws를 처리합니다. Route 53의 A 레코드는 인스턴스 공인 IP를 가리킵니다. 고정 IP가 아니므로 중지 후 재시작 시 IP가 바뀌면 레코드를 갱신하세요. Certbot은 웹루트 /var/www/synccanvas에서 인증하고 갱신 후 Nginx를 다시 로드합니다.
-- 서버 /opt/synccanvas에는 운영 Compose, [배포 스크립트](deploy/release.sh), 임의의 64자리 16진 DB_PASSWORD를 담은 권한 600의 .env를 둡니다. GitHub Secrets의 LIGHTSAIL_DEPLOY_KEY는 해당 스크립트로만 실행을 제한한 전용 키이며 LIGHTSAIL_KNOWN_HOSTS는 서버의 SSH 호스트 키입니다. GHCR 인증에는 실행별 단기 토큰을 사용합니다. 서버 설정 파일 변경 시 이미지만으로 갱신되지 않으므로 별도 반영합니다.
+- 서버 /opt/synccanvas에는 운영 Compose, [배포 스크립트](deploy/release.sh)와 [복귀 함수](deploy/rollout.sh), 임의의 64자리 16진 DB_PASSWORD를 담은 권한 600의 .env를 둡니다. GitHub Secrets의 LIGHTSAIL_DEPLOY_KEY는 해당 스크립트로만 실행을 제한한 전용 키이며 LIGHTSAIL_KNOWN_HOSTS는 서버의 SSH 호스트 키입니다. GHCR 인증에는 실행별 단기 토큰을 사용합니다. 서버 설정 파일 변경 시 이미지만으로 갱신되지 않으므로 별도 반영합니다.
 - 배포는 이미지 다이제스트를 검증하고 Prisma 마이그레이션 후 컨테이너 상태를 확인합니다. 기동 실패 시 직전 이미지로 복구를 시도합니다. DB는 자동으로 되돌리지 않으므로 호환 가능한 마이그레이션을 사용하고 변경 전 백업합니다.
+
+### 이미지 저장소 · S3와 CloudFront
+
+- 공용 버킷 `seungjuh`(서울, `ap-northeast-2`)의 운영 경로는 `synccanvas/boards/<보드별 UUID>/<SHA-256>.<확장자>`, 로컬은 `synccanvas-local/boards/…`입니다. 파일 ID는 동일하며 보드별 UUID는 DB에서 관리합니다. 신규 파일은 디스크에 쓰지 않습니다.
+- API는 업로드 권한과 파일 형식을 검사하고 S3에 조건부 저장합니다. 조회는 보드 권한을 확인한 후 API가 `https://storage.seungjuh.com/<객체 키>`에서 읽어 원본 해시를 확인합니다. CloudFront 실패 시 S3에서 직접 읽습니다. 브라우저에 원본 URL이나 AWS 자격 증명을 전달하지 않습니다. 현재 CloudFront 주소는 서명 없이 접근 가능하므로 전체 객체 URL을 공개하지 마세요.
+- 로컬은 `ASSET_ENV=local`(기본), AWS SDK 기본 자격 증명 체인을 사용합니다. 운영은 [운영 Compose](compose.production.yaml)의 `ASSET_ENV=production`과 서버의 AWS 자격 증명을 사용합니다. 역할을 연결하거나 서버 전용 환경 변수 `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, 임시 키라면 `AWS_SESSION_TOKEN`을 설정합니다. 환경별로 `arn:aws:s3:::seungjuh/synccanvas/*` 또는 `arn:aws:s3:::seungjuh/synccanvas-local/*`에만 `s3:PutObject`, `s3:GetObject` 권한을 부여합니다. CI는 실제 AWS 대신 로컬 테스트 서버를 사용합니다.
+- 배포 시 운영 Compose도 갱신하고 마이그레이션을 적용합니다. 기존 디스크 원본은 읽기 전용으로 유지하므로 이전이 끝나기 전까지 DB, S3 원본과 기존 assets 볼륨을 함께 보존하세요.
 
 서버에서 상태 확인:
 
