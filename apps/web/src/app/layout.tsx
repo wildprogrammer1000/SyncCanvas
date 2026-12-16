@@ -1,5 +1,11 @@
 import "./globals.css";
-export const metadata = { title: "SyncCanvas" };
+import { site } from "./seo";
+export const metadata = {
+  metadataBase: site,
+  applicationName: "SyncCanvas",
+  title: "SyncCanvas",
+};
+export const viewport = { themeColor: "#5946df" };
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="ko">
