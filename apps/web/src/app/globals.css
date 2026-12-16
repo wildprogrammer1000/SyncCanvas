@@ -1052,3 +1052,9 @@ header > b {
 .type-panel small {
   overflow-wrap: anywhere;
 }
+.shape-fields .type-panel input[type="text"] {
+  width: 100%;
+}
+.type-panel label {
+  overflow-wrap: anywhere;
+}

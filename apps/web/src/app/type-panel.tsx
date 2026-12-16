@@ -1,3 +1,5 @@
+import { usedFonts } from "./text-styles";
+import { flags } from "./frames";
 import { useState, useEffect } from "react";
 import { fonts, fontFamily, type Shape, type Typography } from "./geometry";
 import { catalog, loadFont, face, fontStatus, weight } from "./webfonts";
@@ -126,6 +128,7 @@ export function TypePanel({
   return (
     <section className="type-panel">
       <strong>타이포그래피</strong>
+      <StyleLibrary s={s} all={all} engine={engine} />
       {items.length === 1 && <RangePanel key={s.text} s={s} engine={engine} />}
       <label>
         폰트
@@ -447,5 +450,106 @@ function RangePanel({ s, engine }: { s: Shape; engine: Engine }) {
         </>
       )}
     </details>
+  );
+}
+
+function StyleLibrary({
+  s,
+  all,
+  engine,
+}: {
+  s: Shape;
+  all: Shape[];
+  engine: Engine;
+}) {
+  const [name, setName] = useState(""),
+    [open, setOpen] = useState(false);
+  const styles = engine.textStyles(),
+    linked = styles.find((t) => t.id === s.styleId);
+  const counts = new Map<string, number>();
+  if (open) {
+    const { hidden, locked } = flags(all);
+    for (const item of all)
+      if (item.type === "text" && !hidden.has(item.id) && !locked.has(item.id))
+        for (const id of usedFonts(item))
+          counts.set(id, (counts.get(id) ?? 0) + 1);
+  }
+  return (
+    <>
+      <details>
+        <summary>보드 스타일{linked ? " · " + linked.name : ""}</summary>
+        <label>
+          스타일 적용
+          <select
+            value={linked?.id ?? ""}
+            onChange={(e) => engine.applyTextStyle(e.target.value)}
+          >
+            <option value="">연결 없음</option>
+            {styles.map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        {linked && (
+          <>
+            <button
+              onClick={() => engine.saveTextStyle(linked.name, linked.id)}
+            >
+              연결된 텍스트 일괄 갱신
+            </button>
+            <button onClick={() => engine.applyTextStyle("")}>
+              스타일 연결 해제
+            </button>
+          </>
+        )}
+        <input
+          aria-label="스타일 이름"
+          placeholder="제목 · 본문 · 캡션"
+          type="text"
+          maxLength={64}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
+        <button
+          disabled={!name.trim()}
+          onClick={() => {
+            engine.saveTextStyle(name);
+            setName("");
+          }}
+        >
+          현재 서식으로 만들기
+        </button>
+      </details>
+      <details onToggle={(e) => setOpen(e.currentTarget.open)}>
+        <summary>사용 서체 · 일괄 대체</summary>
+        <small>숨김·잠금 제외 · 부분 서식 포함</small>
+        {[...counts].map(([id, n]) => (
+          <label key={id}>
+            {Object.hasOwn(fonts, id)
+              ? fonts[id as keyof typeof fonts][0]
+              : "누락: " + id}{" "}
+            ({n})
+            <select
+              aria-label={id + " 대체"}
+              value=""
+              onChange={(e) => engine.replaceFont(id, e.target.value)}
+            >
+              <option disabled value="">
+                대체
+              </option>
+              {ids
+                .filter((f) => f !== id)
+                .map((f) => (
+                  <option key={f} value={f}>
+                    {fonts[f][0]}
+                  </option>
+                ))}
+            </select>
+          </label>
+        ))}
+      </details>
+    </>
   );
 }
