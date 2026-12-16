@@ -1,0 +1,43 @@
+# SyncCanvas
+
+**[요금제와 모의 결제](http://127.0.0.1:3100/pricing)** — Starter(개인 무료·1석), Team(월 29,000원·기본 5석, 추가 1석당 월 5,000원), Enterprise(월 99,000원·20석)는 예시 요금제입니다. 연간 선택 시 20% 할인을 적용합니다.
+
+결제 화면에서 **테스트 정보 채우기** → 주문 확인 동의 → 결제하기 → 구매 성공 팝업 순으로 체험합니다. 실제 결제나 자동 청구는 없으며 주문자·카드 정보는 서버에 보내지 않습니다. 비회원은 데모 보드로 이동합니다. 로그인한 소유자가 결제하면 해당 워크스페이스의 요금제, 결제 주기, 시트 한도가 변경됩니다. 사용 및 예약 시트가 새 한도를 넘으면 변경할 수 없습니다.
+
+**Phase 4.5 · 워크스페이스 멤버 및 시트** — [역할과 시트 정책](portfolio/06-phase4-5.md)
+
+팀 초대는 대시보드 → 멤버 관리 → 아이디 검색 → 역할 선택 → 초대 보내기에서 진행합니다. 상대방은 받은 초대에서 수락합니다. Starter는 소유자만 편집하며 멤버 초대와 보드 공유 모두 열람 전용입니다. Starter로 변경하면 기존 편집 링크도 열람 전용으로 전환됩니다. Team과 Enterprise의 관리자·편집자 초대는 수락 전부터 시트를 예약합니다. 열람자와 개별 보드 게스트는 시트를 사용하지 않습니다.
+
+**Phase 4 · 공동 편집 MVP** — [동시 편집·저장 원리](portfolio/05-phase4.md) · [90초 시연](portfolio/p4-demo.mp4)
+
+이전 단계 — [조작·객체 명세](portfolio/04-phase3.md) · [편집 시연](portfolio/p3-demo.mp4) — [기획서](portfolio/01-phase-plan.md) · [편집 규칙](portfolio/02-phase1.md) · [ERD·권한표·API 명세](portfolio/03-phase2.md) · [기존 데모 영상](portfolio/p0-demo.mp4)
+
+아이디(한글·영문·숫자·밑줄 3~24자, 영문 대소문자 구분 없음) 중복 확인 → 회원가입 → 새 보드 → 공유에서 요금제에 따라 편집자 또는 열람자 링크를 발급합니다. 별도 브라우저 프로필에서 링크를 열고 다른 계정으로 로그인해 초대를 수락하세요. 만료·회수 시 해당 링크로 얻은 권한도 사라집니다. 기존 [데모](http://127.0.0.1:3100/?demo=1)는 계정과 분리된 공개 체험이며 민감한 내용을 입력하지 마세요.
+
+사각형·원·선·텍스트를 추가하고 선택 도구로 클릭하거나 범위를 드래그합니다. 휠은 포인터 중심 줌, Shift + 1은 전체 보기, Space + 드래그는 화면 이동, Esc는 취소입니다. 상단에서 참여자와 DB 저장 상태를 확인합니다. 이름표와 점선은 상대의 커서와 선택입니다. Ctrl/Cmd + Z로 내 작업만 취소하고 Shift를 더해 다시 실행합니다. DB 저장 실패 시 창을 닫지 말고 다시 저장하세요.
+
+## 로컬 개발
+Node.js 22.18 이상, pnpm 11.15.1, Docker Compose가 필요합니다. 최초 설치 시 프로젝트 루트에서 실행합니다.
+
+~~~sh
+cp -n apps/api/.env.example apps/api/.env
+pnpm install --frozen-lockfile
+pnpm infra:up
+pnpm db:generate
+pnpm db:migrate
+pnpm dev
+~~~
+
+기존 P0/P1 DB를 처음 전환할 때만: Board 테이블만 있고 마이그레이션 이력이 없으며 [초기 스키마](apps/api/prisma/migrations/0001_baseline/migration.sql)와 일치한다면 db:migrate 직전에 `pnpm --filter api exec prisma migrate resolve --applied 0001_baseline`을 한 번 실행합니다. 빈 DB나 이미 전환된 DB에는 실행하지 않습니다.
+
+기존 P2 계정은 원래 이메일 전체를 아이디로 입력해 로그인합니다. 업데이트 시 pnpm db:generate 및 pnpm db:migrate를 적용하세요.
+
+이후에는 pnpm infra:up 후 pnpm dev로 실행합니다. 웹 http://127.0.0.1:3100 · API http://127.0.0.1:4100/health · PostgreSQL 55431 · Redis 56371
+
+- apps/web: Next.js App Router, React, Tailwind CSS
+- apps/api: NestJS, Prisma, PostgreSQL. Redis는 현재 연결 확인용입니다.
+- pnpm test: 개발 서버가 실행 중인 상태에서 별도 터미널로 통합 테스트 실행 (Chrome 필요, 실제 1분 만료 검사 포함, 고유 테스트 계정과 문서가 로컬 DB에 남음)
+- pnpm typecheck / pnpm build: 타입 검사 / 프로덕션 빌드
+- Ctrl+C로 개발 서버 종료 후 pnpm infra:down으로 컨테이너 정지 및 제거 (DB 볼륨 유지)
+
+로컬 개발용입니다. 공개 배포 전 HTTPS/WSS, 세션 보호, 요청 제한 및 공개 데모 격리 정책을 점검하세요. DB 변경에는 Prisma 마이그레이션을 사용합니다.
