@@ -1,3 +1,5 @@
+import { IndexeddbPersistence } from "y-indexeddb";
+import { prepareShell } from "./offline";
 import { localHistory, matchesReceipt } from "./history";
 import { presence, type Person } from "./presence";
 import * as Y from "yjs";
@@ -29,6 +31,10 @@ export const colors = [
   "#24243c",
 ];
 type Panel = {
+  local: boolean;
+  localWriting: boolean;
+  unsent: boolean;
+  localError: boolean;
   canUndo: boolean;
   canRedo: boolean;
   people: Person[];
@@ -44,6 +50,10 @@ type Panel = {
   tool: Tool;
 };
 export const initial: Panel = {
+  local: false,
+  localWriting: false,
+  unsent: false,
+  localError: false,
   canUndo: false,
   canRedo: false,
   people: [],
@@ -77,6 +87,7 @@ export function mountBoard(
   token?: string,
   denied?: (changed?: boolean) => void,
   username?: string,
+  generation = 0,
 ) {
   const doc = new Y.Doc(),
     ctx = canvas.getContext("2d")!;
@@ -89,6 +100,18 @@ export function mountBoard(
     input: HTMLTextAreaElement | null = null,
     frame = 0,
     target = 1;
+  const room = generation ? name + "~" + generation : name;
+  let disposed = false;
+  const offline =
+    editable && !!token && !!username && !token.startsWith("share:");
+  const cache =
+    offline && typeof indexedDB !== "undefined"
+      ? new IndexeddbPersistence("sync:" + username + ":" + room, doc)
+      : null;
+  const failLocal = () => {
+    if (!disposed)
+      publish({ local: false, localError: true, localWriting: false });
+  };
   const store = objectStore(doc, (items) => {
     const ids = new Set(items.map((s) => s.id));
     if (
@@ -109,8 +132,12 @@ export function mountBoard(
     else history.undo();
     canvas.focus();
   }
-  const writable = () => editable && panel.status === "online" && !panel.failed;
-  const chosen = () => panel.items.filter((s) => panel.selected.includes(s.id));
+  const writable = () =>
+    editable && (panel.status === "online" || panel.local) && !panel.failed;
+  const chosen = () => {
+    const ids = new Set(panel.selected);
+    return panel.items.filter((s) => ids.has(s.id));
+  };
   const top = () => (panel.items.at(-1)?.order ?? -1) + 1;
   function publish(change: Partial<Panel>) {
     panel = { ...panel, ...change };
@@ -159,16 +186,67 @@ export function mountBoard(
   const observer = new ResizeObserver(resize);
   observer.observe(canvas);
   window.addEventListener("resize", resize);
+  if (offline) {
+    if (!cache) failLocal();
+    else {
+      void prepareShell().catch(() => {
+        if (!disposed && navigator.onLine) publish({ localError: true });
+      });
+      void cache.whenSynced
+        .then(async () => {
+          if (disposed) return;
+          cache.db?.addEventListener("abort", failLocal);
+          const ack = await cache.get("receipt");
+          if (disposed) return;
+          publish({
+            local: true,
+            ...(!navigator.onLine ? { status: "offline" as const } : {}),
+            unsent: panel.save === "pending" && !matchesReceipt(doc, ack ?? ""),
+          });
+          if (panel.status === "online") provider.sendStateless("save-status");
+        })
+        .catch(failLocal);
+      let revision = 0;
+      doc.on("update", (_u, _origin, _doc, tx) => {
+        if (!tx.local) return;
+        const writing = panel.status !== "online" && panel.local && !!cache.db;
+        publish({ unsent: true, localWriting: writing });
+        const current = ++revision;
+        if (!writing || !cache.db) return;
+        // y-indexeddb registered its write listener first. A read on the same
+        // store cannot finish until that write transaction has committed.
+        try {
+          const barrier = cache.db.transaction("updates", "readonly");
+          barrier.objectStore("updates").count();
+          barrier.oncomplete = () => {
+            if (!disposed && current === revision)
+              publish({ localWriting: false });
+          };
+          barrier.onabort = failLocal;
+        } catch {
+          failLocal();
+        }
+      });
+    }
+  }
   const provider = new HocuspocusProvider({
     url: process.env.NEXT_PUBLIC_WS_URL || "ws://127.0.0.1:4101",
-    name,
+    name: room,
     document: doc,
-    token: token ?? "",
-    onAuthenticationFailed: () => denied?.(),
+    token: offline
+        ? "edit:" + token
+        : (token ?? ""),
+    onAuthenticationFailed: () => {
+      if (!disposed) denied?.();
+    },
     onStateless: ({ payload }) => {
-      if (payload === "access-changed") denied?.(true);
+      if (payload === "generation-changed") location.reload();
+      else if (payload === "access-changed") denied?.(true);
       else if (payload === "save-failed") publish({ save: "error" });
-      else if (matchesReceipt(doc, payload)) publish({ save: "saved" });
+      else if (matchesReceipt(doc, payload)) {
+        publish({ save: "saved", unsent: false });
+        void cache?.set("receipt", payload).catch(failLocal);
+      }
     },
     onSynced: ({ state }) => {
       if (state) {
@@ -178,11 +256,25 @@ export function mountBoard(
     },
     onUnsyncedChanges: ({ number }) => publish({ syncing: number > 0 }),
     onDisconnect: () => {
-      cancel();
-      finishText(false);
-      publish({ status: "offline", save: "idle" });
+      if (!panel.local) {
+        cancel();
+        finishText(false);
+      }
+      publish({ status: "offline" });
     },
   });
+  const disconnect = () => {
+    provider.disconnect();
+    publish({ status: "offline" });
+  };
+  const reconnect = () => {
+    void provider.connect();
+  };
+  if (offline) {
+    window.addEventListener("offline", disconnect);
+    window.addEventListener("online", reconnect);
+    if (!navigator.onLine) disconnect();
+  }
   peers = presence(canvas, provider, username, (people) => publish({ people }));
   peers.render(view, panel.items, panel.selected);
   function pos(e: MouseEvent) {
@@ -200,7 +292,8 @@ export function mountBoard(
   }
   function setView(next: View) {
     view = next;
-    publish({ zoom: view.zoom });
+    if (view.zoom === panel.zoom) draw();
+    else publish({ zoom: view.zoom });
   }
   function zoom(scale: number, p = center()) {
     if (drag || input) return;
@@ -245,9 +338,8 @@ export function mountBoard(
     const g = drag;
     drag = null;
     view = g.view;
-    publish({
-      selected: g.previous.filter((id) => panel.items.some((s) => s.id === id)),
-    });
+    const ids = new Set(panel.items.map((s) => s.id));
+    publish({ selected: g.previous.filter((id) => ids.has(id)) });
   }
   function setTool(tool: Tool) {
     cancel();
@@ -360,7 +452,12 @@ export function mountBoard(
     return panel.items.findLast((s) => hit(s, p, view.zoom));
   }
   function down(e: PointerEvent) {
-    if (drag || ![0, 1].includes(e.button) || panel.status !== "online") return;
+    if (
+      drag ||
+      ![0, 1].includes(e.button) ||
+      (panel.status !== "online" && !panel.local)
+    )
+      return;
     if (input) {
       finishText(true);
       canvas.focus();
@@ -552,8 +649,10 @@ export function mountBoard(
       input ||
       document.querySelector("dialog[open]") ||
       e.isComposing ||
+      e.target instanceof HTMLTextAreaElement ||
       e.target instanceof HTMLInputElement ||
-      e.target instanceof HTMLSelectElement
+      e.target instanceof HTMLSelectElement ||
+      (e.target instanceof HTMLElement && e.target.isContentEditable)
     )
       return;
     if (e.key === "Escape") {
@@ -678,6 +777,9 @@ export function mountBoard(
       provider.connect();
     },
     destroy() {
+      disposed = true;
+      window.removeEventListener("offline", disconnect);
+      window.removeEventListener("online", reconnect);
       stop();
       finishText(false);
       observer.disconnect();

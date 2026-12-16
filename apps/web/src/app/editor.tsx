@@ -176,6 +176,7 @@ export function Demo() {
   );
 }
 export function Editor({
+  generation = 0,
   username,
   title,
   token,
@@ -185,6 +186,7 @@ export function Editor({
   leave,
   logout,
 }: {
+  generation?: number;
   username?: string;
   title?: string;
   token?: string;
@@ -212,12 +214,13 @@ export function Editor({
       token,
       denied,
       username,
+      generation,
     );
     engine.current = board;
     return () => board.destroy();
-  }, [name, editable, token, denied, username]);
+  }, [name, editable, token, denied, username, generation]);
   useEffect(() => {
-    if (!panel.failed) return;
+    if (!panel.failed && !panel.localWriting) return;
     function warn(e: BeforeUnloadEvent) {
       e.preventDefault();
       e.returnValue = true;
@@ -232,15 +235,18 @@ export function Editor({
       window.removeEventListener("popstate", keepDraft, true);
       window.removeEventListener("beforeunload", warn);
     };
-  }, [panel.failed]);
+  }, [panel.failed, panel.localWriting]);
   function choose(t: Tool) {
     engine.current?.setTool(t);
   }
   const online = panel.status === "online",
     loading = panel.status === "loading",
     items = panel.items;
-  const item = items.find((s) => s.id === panel.selected[0]);
-  const canChange = editable && online && !panel.failed;
+  const selectedIds = new Set(panel.selected);
+  const item = panel.selected.length
+    ? items.find((s) => s.id === panel.selected[0])
+    : undefined;
+  const canChange = editable && (online || panel.local) && !panel.failed;
   const percent = Math.round(panel.zoom * 100);
   const actions = {
     duplicate: ["복제", Copy],
@@ -251,7 +257,11 @@ export function Editor({
   return (
     <main className="workspace">
       <header>
-        <button aria-label="보드 목록" disabled={panel.failed} onClick={leave}>
+        <button
+          aria-label="보드 목록"
+          disabled={panel.failed || panel.localWriting}
+          onClick={leave}
+        >
           <ChevronLeft size={18} />
           <Brand />
         </button>
@@ -284,7 +294,9 @@ export function Editor({
                 : "실시간 연결됨"
               : loading
                 ? "연결 중…"
-                : "연결 끊김"}
+                : panel.local
+                  ? "오프라인"
+                  : "연결 끊김"}
           {online &&
             !panel.failed &&
             !panel.syncing &&
@@ -370,9 +382,22 @@ export function Editor({
             <Scan size={20} />
           </button>
         </nav>
+        {panel.localError && online && (
+          <div className="notice" role="alert">
+            오프라인 저장소를 확인하세요.
+          </div>
+        )}
         {!online ? (
-          <div className="notice">
-            {loading ? "보드를 불러오는 중…" : "연결이 끊겨 편집을 멈췄습니다."}
+          <div className="notice" aria-live="polite" aria-atomic="true">
+            {panel.local
+              ? panel.localWriting
+                ? "기기에 저장 중…"
+                : panel.unsent
+                  ? "미전송 변경 있음 · 연결되면 동기화합니다."
+                  : "오프라인 편집 가능"
+              : loading
+                ? "보드를 불러오는 중…"
+                : "연결이 끊겨 편집을 멈췄습니다."}
             <button onClick={() => engine.current?.reconnect()}>
               다시 연결
             </button>
