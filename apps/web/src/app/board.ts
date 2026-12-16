@@ -275,14 +275,19 @@ export function mountBoard(
     url: process.env.NEXT_PUBLIC_WS_URL || "ws://127.0.0.1:4101",
     name: room,
     document: doc,
-    token: offline
+    token: name.startsWith("demo-")
+      ? editable
+        ? "trial-edit"
+        : "trial-view"
+      : offline
         ? "edit:" + token
         : (token ?? ""),
     onAuthenticationFailed: () => {
       if (!disposed) denied?.();
     },
     onStateless: ({ payload }) => {
-      if (payload === "generation-changed") location.reload();
+      if (payload === "demo-expired") denied?.();
+      else if (payload === "generation-changed") location.reload();
       else if (payload === "access-changed") denied?.(true);
       else if (payload === "save-failed") publish({ save: "error" });
       else if (matchesReceipt(doc, payload)) {

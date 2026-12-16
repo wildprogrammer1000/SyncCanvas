@@ -23,7 +23,7 @@ import { NestFactory } from "@nestjs/core";
 import { Prisma } from "@prisma/client";
 import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
-import Redis from "ioredis";
+import { redis, createTrial } from "./demo";
 import {
   db,
   parse,
@@ -39,7 +39,6 @@ import {
 } from "./access";
 import { setup, recheck } from "./collaboration";
 
-const redis = new Redis(process.env.REDIS_URL!);
 const usernameSchema = z
   .string()
   .trim()
@@ -67,6 +66,9 @@ class AppController {
   @Get("health") async health() {
     await db.$queryRaw`SELECT 1`;
     return { database: "ok", redis: await redis.ping() };
+  }
+  @Post("demos") trial() {
+    return createTrial();
   }
   @Post("username/check") async available(@Body() data: unknown) {
     const { username } = parse(z.object({ username: usernameSchema }), data);

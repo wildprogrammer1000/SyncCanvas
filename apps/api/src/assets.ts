@@ -1,3 +1,4 @@
+import { isTrial } from "./demo";
 import { assetId, storeImage, readImage } from "./asset-storage";
 import {
   BadRequestException,
@@ -19,6 +20,8 @@ import { bearer, isDemo, permission } from "./access";
 
 const types = { png: "image/png", jpeg: "image/jpeg", webp: "image/webp" };
 async function authorizeAsset(board: string, auth: string, write = false) {
+  if (isTrial(board))
+    throw new ForbiddenException("체험 보드에서는 이미지 업로드가 제한됩니다.");
   if (!isDemo(board)) {
     const role = await permission(bearer(auth), board);
     if (write && role === "VIEWER") throw new ForbiddenException();
