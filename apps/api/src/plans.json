@@ -1,0 +1,11 @@
+{
+  "starter": { "name": "Starter", "seats": 1, "monthly": 0 },
+  "team": {
+    "name": "Team",
+    "seats": 5,
+    "monthly": 29000,
+    "extraMonthly": 5000,
+    "maxSeats": 2147483647
+  },
+  "enterprise": { "name": "Enterprise", "seats": 20, "monthly": 99000 }
+}
