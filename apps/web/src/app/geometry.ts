@@ -76,6 +76,10 @@ export function hit(s: Shape, p: Point, z: number) {
     );
   return Math.abs(x) <= s.w / 2 && Math.abs(y) <= s.h / 2;
 }
+export const angleLabel = (angle: number) =>
+  (Math.round((angle * 180) / Math.PI) % 360) + "°";
+export const rotationHandle = (s: Shape, z: number) =>
+  absolute(s, 0, -s.h / 2 - 26 / z);
 export function handles(s: Shape, z: number) {
   const corners =
     s.type === "line"
@@ -95,7 +99,7 @@ export function handles(s: Shape, z: number) {
       v,
       ...absolute(s, (u * s.w) / 2, (v * s.h) / 2),
     })),
-    { u: 0, v: 0, ...absolute(s, 0, -s.h / 2 - 26 / z) },
+    { u: 0, v: 0, ...rotationHandle(s, z) },
   ];
 }
 export function resizeShape(s: Shape, p: Point, u: number, v: number) {

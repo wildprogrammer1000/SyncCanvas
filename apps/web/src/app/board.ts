@@ -13,6 +13,8 @@ import {
   type Kind,
   type Point,
   type View,
+  angleLabel,
+  rotationHandle,
   fit,
   fontFamily,
   handles,
@@ -102,6 +104,10 @@ export function mountBoard(
 ) {
   const doc = new Y.Doc(),
     ctx = canvas.getContext("2d")!;
+  const angleBadge = document.createElement("span");
+  angleBadge.className = "rotation-angle";
+  angleBadge.hidden = true;
+  canvas.parentElement!.appendChild(angleBadge);
   let peers: ReturnType<typeof presence> | undefined;
   let panel = initial,
     view = origin,
@@ -193,6 +199,15 @@ export function mountBoard(
         canvas.height / devicePixelRatio,
       ),
     );
+    angleBadge.hidden = drag?.kind !== "rotate";
+    if (drag?.kind === "rotate") {
+      const shape = drag.preview[0] ?? drag.base[0]!;
+      const handle = screen(view, rotationHandle(shape, view.zoom));
+      angleBadge.textContent = angleLabel(shape.angle);
+      angleBadge.style.left = `clamp(32px, ${handle.x}px, 100% - 32px)`;
+      angleBadge.style.top = `clamp(0px, ${handle.y}px, 100%)`;
+      angleBadge.classList.toggle("below", handle.y < 48);
+    }
     if (drag?.guides) {
       const { x, y } = drag.guides;
       ctx.save();
@@ -1156,6 +1171,7 @@ export function mountBoard(
         canvas.onpointercancel =
         canvas.onlostpointercapture =
           null;
+      angleBadge.remove();
       assets.destroy();
       peers?.destroy();
       peers = undefined;
