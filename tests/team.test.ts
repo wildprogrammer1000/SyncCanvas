@@ -114,6 +114,25 @@ test("시트 예약 경쟁, 초대 취소·거절·수락, 관리자 범위와 �
     name: "공동 작업",
   });
   expect((await admin.call("/boards/" + board.id)).role).toBe("ADMIN");
+  const disposable = await owner.call(path + "/boards", "POST", {
+    name: "삭제 대상",
+  });
+  const url = "/boards/" + disposable.id;
+  await viewer.call(url, "DELETE", undefined, 404); // Editor
+  await owner.call(url + "/versions", "POST", {
+    name: "초안",
+    generation: disposable.generation,
+  });
+  const link = await owner.call(url + "/invites", "POST", {
+    role: "VIEWER",
+    minutes: 60,
+  });
+  await candidates[0]!.call("/accept", "POST", { token: link.token });
+  await admin.call(url, "PATCH", { archived: true });
+  await admin.call(url, "DELETE");
+  await owner.call(url, "DELETE", undefined, 404);
+  await candidates[0]!.call("/accept", "POST", { token: link.token }, 404);
+  expect((await team()).boards.map((b) => b.id)).toEqual([board.id]);
   await admin.call(member, "DELETE");
   expect((await team()).used).toBe(2);
   await viewer.call("/boards/" + board.id, "GET", undefined, 404);

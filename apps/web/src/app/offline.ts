@@ -45,31 +45,36 @@ export function offlineName(username: string, room: string) {
   }
   return name;
 }
-export async function clearOffline(username: string) {
+export async function clearOffline(username: string, boardId?: string) {
   const prefix = "sync:" + username + ":";
+  const matches = (name: string) =>
+    boardId
+      ? name === prefix + boardId || name.startsWith(prefix + boardId + "~")
+      : name.startsWith(prefix);
   const names = new Set<string>();
   for (const key of Object.keys(localStorage)) {
-    if (key.startsWith("sync.db:" + prefix))
+    if (key.startsWith("sync.db:") && matches(key.slice("sync.db:".length)))
       names.add(key.slice("sync.db:".length));
     if (!key.startsWith("sync.open:")) continue;
     try {
       const board = JSON.parse(
         localStorage.getItem(key) ?? "null",
       ) as OpenBoard | null;
-      if (board?.username !== username) continue;
+      if (board?.username !== username || (boardId && board.id !== boardId))
+        continue;
       names.add(
         prefix + board.id + (board.generation ? "~" + board.generation : ""),
       );
       localStorage.removeItem(key);
     } catch {
-      localStorage.removeItem(key);
+      if (!boardId) localStorage.removeItem(key);
     }
   }
   if (typeof indexedDB === "undefined") return;
   if (indexedDB.databases) {
     const databases = await indexedDB.databases().catch(() => []);
     for (const { name } of databases)
-      if (name?.startsWith(prefix)) names.add(name);
+      if (name && matches(name)) names.add(name);
   }
   await Promise.all(
     [...names].map(

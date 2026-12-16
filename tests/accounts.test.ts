@@ -208,6 +208,24 @@ test("세 계정: 폴더·보드 격리, 초대 권한, 회수와 재진입, 보
     await button(owner, "로그인").click();
     await button(owner, "수정됨").click();
     await button(owner, "원 1").waitFor();
+    await viewer.reload();
+    await viewer.getByText("실시간 연결됨").waitFor();
+    expect((await call(viewer, path, "DELETE")).status()).toBe(404);
+    await button(owner, "보드 목록").click();
+    await button(owner, "수정됨 관리").click();
+    await button(owner, "보드 삭제").click();
+    await owner.getByRole("dialog").getByText("수정됨").waitFor();
+    await button(owner, "취소").click();
+    expect((await call(owner, path)).ok()).toBe(true);
+    await button(owner, "보드 삭제").click();
+    await button(owner, "영구 삭제").click();
+    await button(owner, "수정됨 관리").waitFor({ state: "hidden" });
+    await viewer.getByText("보드를 열 수 없습니다").waitFor();
+    await expect.poll(copies).toBe(0);
+    expect((await call(owner, path)).status()).toBe(404);
+    await owner.reload();
+    await button(owner, "새 보드").waitFor();
+    expect(await button(owner, "수정됨 관리").count()).toBe(0);
   } finally {
     await browser.close();
   }
