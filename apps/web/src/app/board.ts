@@ -1,3 +1,5 @@
+import { textDraft } from "./rich-text";
+import type { Character } from "./geometry";
 import { metrics, fitText, sizeOf, layoutText } from "./typography";
 import { loadFont, readyFonts, watchFonts } from "./webfonts";
 import { automatic } from "./auto-layout";
@@ -323,7 +325,7 @@ export function mountBoard(
         .catch(failLocal);
       let revision = 0;
       doc.on("update", (_u, _origin, _doc, tx) => {
-        if (!tx.local) return;
+        if (!tx.local && _origin !== null) return;
         const writing = panel.status !== "online" && panel.local && !!cache.db;
         publish({ unsent: true, localWriting: writing });
         const current = ++revision;
@@ -523,6 +525,7 @@ export function mountBoard(
     input = null;
     el.onblur = null;
     if (save) el.dispatchEvent(new Event("commit"));
+    el.dispatchEvent(new Event("cleanup"));
     el.remove();
     draw();
   }
@@ -575,7 +578,12 @@ export function mountBoard(
       el.style.height =
         Math.max(parseFloat(el.style.height), el.scrollHeight) + "px";
     }
-    el.oninput = grow;
+    const editing = fresh ? undefined : textDraft(doc, s);
+    el.addEventListener("cleanup", () => editing?.destroy());
+    el.oninput = () => {
+      editing?.update(el.value);
+      grow();
+    };
     el.addEventListener("commit", () => {
       const text = el.value;
       if (
@@ -593,7 +601,14 @@ export function mountBoard(
         runs: undefined,
       });
       if (fresh) store.add([next]);
-      else store.change([s], [next]);
+      else if (editing) {
+        editing.update(text);
+        doc.transact(() => {
+          editing.commit();
+          if (!s.size)
+            store.change([s], [{ ...s, size: sizeOf(s), box: "width" }]);
+        });
+      } else store.change([s], [next]);
       publish({ selected: [s.id], tool: "select" });
     });
     el.onkeydown = (e) => {
@@ -1326,6 +1341,18 @@ export function mountBoard(
         if (h !== box.h) next.sizingY = "fixed";
       }
       store.change(before, resizeTree(before, next), !!automatic(box));
+    },
+    formatRange(s: Shape, start: number, end: number, patch: Character) {
+      if (
+        !writable() ||
+        input ||
+        drag ||
+        unavailable.has(s.id) ||
+        chosen()[0]?.text !== s.text ||
+        chosen()[0]?.id !== s.id
+      )
+        return;
+      store.format(s, start, end, patch);
     },
     previewFont(font?: string) {
       if (disposed) return;

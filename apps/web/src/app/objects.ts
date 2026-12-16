@@ -1,3 +1,6 @@
+import { sizeOf } from "./typography";
+import { readRuns, rich, spliceText } from "./rich-text";
+import type { Character } from "./geometry";
 import { automatic } from "./auto-layout";
 import * as Y from "yjs";
 import { project, encodePose, makeFrame } from "./frames";
@@ -31,6 +34,13 @@ export function objectStore(doc: Y.Doc, notify: (items: Shape[]) => void) {
         continue;
       }
       const s = entry.toJSON() as Shape;
+      delete s.runs;
+      const body = entry.get("text");
+      if (body instanceof Y.Text) {
+        const runs = readRuns(body);
+        if (runs.some((r) => Object.keys(r.attributes ?? {}).length))
+          s.runs = runs;
+      }
       if (
         s.id === id &&
         ["rect", "circle", "line", "text", "image", "frame", "group"].includes(
@@ -96,7 +106,15 @@ export function objectStore(doc: Y.Doc, notify: (items: Shape[]) => void) {
   function write(item: Shape) {
     const row = new Y.Map<unknown>();
     objects.set(item.id, row);
-    for (const [k, v] of Object.entries(item)) row.set(k, v);
+    for (const [k, v] of Object.entries(item)) {
+      if (k === "runs") continue;
+      if (k === "text" && item.type === "text") {
+        const body = new Y.Text();
+        row.set(k, body);
+        if (item.runs) body.applyDelta(item.runs);
+        else body.insert(0, item.text);
+      } else row.set(k, v);
+    }
   }
   function migrate() {
     for (const box of legacy) {
@@ -136,6 +154,17 @@ export function objectStore(doc: Y.Doc, notify: (items: Shape[]) => void) {
   }
   return {
     refresh,
+    format(s: Shape, start: number, end: number, patch: Character) {
+      const row = objects.get(s.id);
+      if (!row || start >= end || start < 0 || end > s.text.length) return;
+      doc.transact(() => {
+        rich(row).format(start, end - start, patch);
+        if (!row.get("size")) {
+          row.set("size", sizeOf(s));
+          row.set("box", "width");
+        }
+      });
+    },
     add(items: Shape[]) {
       doc.transact(() => {
         migrate();
@@ -207,6 +236,11 @@ export function objectStore(doc: Y.Doc, notify: (items: Shape[]) => void) {
           const setSize = bake || (automatic(s) && changed && !inherited);
           const value = changed ? encodePose(pose, ref) : s;
           for (const k of Object.keys(value) as (keyof Shape)[]) {
+            if (k === "runs") continue;
+            if (k === "text" && s.type === "text") {
+              if (s.text !== base.text) spliceText(rich(row), s.text);
+              continue;
+            }
             if (k === "x" || k === "y" || k === "angle" || k === "relative") {
               if (!changed || (!bake && inherited)) continue;
               const from = row.get(k),
