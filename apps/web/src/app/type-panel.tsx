@@ -128,8 +128,6 @@ export function TypePanel({
   return (
     <section className="type-panel">
       <strong>타이포그래피</strong>
-      <StyleLibrary s={s} all={all} engine={engine} />
-      {items.length === 1 && <RangePanel key={s.text} s={s} engine={engine} />}
       <label>
         폰트
         <select
@@ -181,13 +179,16 @@ export function TypePanel({
           }
           if (e.key === "ArrowDown" || e.key === "ArrowUp") {
             e.preventDefault();
+            e.stopPropagation();
             const buttons = Array.from(
               e.currentTarget.querySelectorAll("button"),
             );
             const i = buttons.indexOf(e.target as HTMLButtonElement);
             buttons[
-              (i + (e.key === "ArrowDown" ? 1 : -1) + buttons.length) %
-                buttons.length
+              i === -1 && e.key === "ArrowUp"
+                ? buttons.length - 1
+                : (i + (e.key === "ArrowDown" ? 1 : -1) + buttons.length) %
+                  buttons.length
             ]?.focus();
           }
         }}
@@ -360,6 +361,8 @@ export function TypePanel({
         {numeric("최대 줄 수", "limit", 0)}
         <small>0은 제한 없음 · 생략한 원문은 유지됩니다.</small>
       </details>
+      <StyleLibrary s={s} all={all} engine={engine} />
+      {items.length === 1 && <RangePanel key={s.text} s={s} engine={engine} />}
     </section>
   );
 }

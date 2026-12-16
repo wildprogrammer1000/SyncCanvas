@@ -72,7 +72,14 @@ test("오프라인 재시작, 동시 편집 수렴, 버전 미리보기와 복�
       await p.goto("http://127.0.0.1:3100/?board=" + id);
       await p.getByText("실시간 연결됨").waitFor();
     }
-    await add(a, 210);
+    await add(a, 210, "텍스트 추가");
+    await a.getByLabel("텍스트 입력").fill("오프라인 초안");
+    await a.getByLabel("텍스트 입력").press("Enter");
+    await a.getByLabel("폰트", { exact: true }).selectOption("code");
+    await a.waitForFunction(
+      async () => !!(await caches.match("/fonts/RobotoMono-v1.woff2")),
+    );
+
     await layers(b, 1);
     await button(a, "버전 기록").click();
     await a.getByLabel("버전 이름").fill("초안");
@@ -90,6 +97,9 @@ test("오프라인 재시작, 동시 편집 수렴, 버전 미리보기와 복�
       "오프라인",
     );
     expect(await a.locator(".notice").getAttribute("aria-live")).toBe("polite");
+    await a.locator("canvas").dblclick({ position: { x: 227, y: 261 } });
+    await a.getByLabel("텍스트 입력").fill("오프라인 수정");
+    await a.getByLabel("텍스트 입력").press("Enter");
     await add(a, 360, "원 추가");
     await layers(a, 2);
     await a.getByText(/미전송 변경 있음/).waitFor();
@@ -105,11 +115,18 @@ test("오프라인 재시작, 동시 편집 수렴, 버전 미리보기와 복�
     });
     await a.getByText(/미전송 변경 있음/).waitFor();
     await layers(a, 2);
+    await button(a, "오프라인 수정").click();
+    await a.waitForFunction(() =>
+      Array.from(document.fonts).some(
+        (f) => f.family === "Roboto Mono" && f.status === "loaded",
+      ),
+    );
     await add(b, 570);
     await layers(b, 2);
     await a.context().setOffline(false);
     await layers(a, 3);
     await layers(b, 3);
+    await button(b, "오프라인 수정").waitFor();
     await a.getByText("저장 완료").waitFor();
     expect(await a.locator('header [role="status"]').innerText()).toContain(
       "실시간 연결됨",
@@ -122,6 +139,10 @@ test("오프라인 재시작, 동시 편집 수렴, 버전 미리보기와 복�
     await button(a, "복원 확정").click();
     await layers(b, 1);
     await layers(a, 1);
+    await button(a, "오프라인 초안").click();
+    expect(await a.getByLabel("폰트", { exact: true }).inputValue()).toBe(
+      "code",
+    );
     const [backup, first] = await owner.call(path + "/versions");
     expect(backup.automatic).toBe(true);
     await owner.call(
