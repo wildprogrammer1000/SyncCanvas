@@ -45,3 +45,22 @@ pnpm dev
 배포 시 웹 앱의 빌드 및 실행 환경에 `SITE_URL`을 실제 공개 주소(프로토콜 포함)로 설정하세요. 기본값은 `http://127.0.0.1:3100`입니다. 주소 변경 후 다시 빌드하면 사이트맵, robots.txt, 대표 URL, 공유 이미지 주소에 반영됩니다. 검색 대상은 홈과 요금제 페이지이며 보드·초대·데모·워크스페이스별 요금제·결제 링크에는 noindex를 적용합니다.
 
 로컬 개발용입니다. 공개 배포 전 HTTPS/WSS, 세션 보호, 요청 제한 및 공개 데모 격리 정책을 점검하세요. DB 변경에는 Prisma 마이그레이션을 사용합니다.
+
+## Lightsail 운영 배포
+
+서비스: [SyncCanvas](https://synccanvas.seungjuh.com) · [API 상태](https://synccanvas.seungjuh.com/api/health)
+
+- 기능 브랜치와 PR은 CI만 실행합니다. `main` 푸시(병합 포함) 또는 명시적인 `deploy-*` 태그 푸시에서 [워크플로](.github/workflows/ci.yml)가 [운영 이미지](deploy/Dockerfile)를 GHCR에 빌드합니다. 테스트와 이미지 빌드가 모두 성공해야 배포합니다. 태그는 해당 커밋을 운영에 반영하므로 검증된 릴리스에만 사용하세요.
+- 서버의 [운영 Compose](compose.production.yaml)는 프로젝트 이름이 `synccanvas`입니다. 웹·API·협업은 각각 루프백 13100·14100·14101에만 바인딩하고 PostgreSQL과 Redis는 전용 Docker 네트워크에서만 사용합니다. 개발용 Compose와 별개입니다.
+- [Nginx](deploy/nginx.conf)가 HTTPS, /api/, /ws를 처리합니다. Route 53의 A 레코드는 인스턴스 공인 IP를 가리킵니다. 고정 IP가 아니므로 중지 후 재시작 시 IP가 바뀌면 레코드를 갱신하세요. Certbot은 웹루트 /var/www/synccanvas에서 인증하고 갱신 후 Nginx를 다시 로드합니다.
+- 서버 /opt/synccanvas에는 운영 Compose, [배포 스크립트](deploy/release.sh), 임의의 64자리 16진 DB_PASSWORD를 담은 권한 600의 .env를 둡니다. GitHub Secrets의 LIGHTSAIL_DEPLOY_KEY는 해당 스크립트로만 실행을 제한한 전용 키이며 LIGHTSAIL_KNOWN_HOSTS는 서버의 SSH 호스트 키입니다. GHCR 인증에는 실행별 단기 토큰을 사용합니다. 서버 설정 파일 변경 시 이미지만으로 갱신되지 않으므로 별도 반영합니다.
+- 배포는 이미지 다이제스트를 검증하고 Prisma 마이그레이션 후 컨테이너 상태를 확인합니다. 기동 실패 시 직전 이미지로 복구를 시도합니다. DB는 자동으로 되돌리지 않으므로 호환 가능한 마이그레이션을 사용하고 변경 전 백업합니다.
+
+서버에서 상태 확인:
+
+~~~sh
+cd /opt/synccanvas
+export APP_IMAGE="$(cat current)"
+docker compose -f compose.production.yaml ps
+docker compose -f compose.production.yaml logs --tail=50 web api
+~~~
