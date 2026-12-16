@@ -41,7 +41,11 @@ export function paint(
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.roundRect(x, y, s.w, s.h, corner(s));
-      ctx.stroke();
+      if (s.fill) {
+        ctx.fillStyle = s.fill;
+        ctx.fill();
+      }
+      if (s.stroke !== false) ctx.stroke();
       break;
     case "rect":
       if (s.radius) {

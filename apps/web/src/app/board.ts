@@ -1,5 +1,6 @@
 import { IndexeddbPersistence } from "y-indexeddb";
 import { offlineName, prepareShell } from "./offline";
+import { selectable } from "./clipping";
 import { arrange, expand, snap, type Align, type Guides } from "./arrange";
 import { boardAssets } from "./assets";
 import { output } from "./output";
@@ -9,6 +10,9 @@ import { presence, type Person } from "./presence";
 import * as Y from "yjs";
 import { HocuspocusProvider } from "@hocuspocus/provider";
 import {
+  hit,
+  absolute,
+  local,
   type Shape,
   type Kind,
   type Point,
@@ -97,6 +101,7 @@ type Drag = {
   handle?: { u: number; v: number };
   preview: Shape[];
   guides?: Guides;
+  target?: Shape;
   shift: boolean;
 };
 export function mountBoard(
@@ -206,6 +211,16 @@ export function mountBoard(
         canvas.height / devicePixelRatio,
       ),
     );
+    if (drag?.target) {
+      ctx.save();
+      const f = drag.target;
+      ctx.translate(f.x, f.y);
+      ctx.rotate(f.angle);
+      ctx.lineWidth = 3 / view.zoom;
+      ctx.strokeStyle = "#6551ef";
+      ctx.strokeRect(-f.w / 2, -f.h / 2, f.w, f.h);
+      ctx.restore();
+    }
     angleBadge.hidden = drag?.kind !== "rotate";
     if (drag?.kind === "rotate") {
       const shape = drag.preview[0] ?? drag.base[0]!;
@@ -425,11 +440,32 @@ export function mountBoard(
       selected: tool === "select" || tool === "pan" ? panel.selected : [],
     });
   }
+  function destination(p: Point, exclude: Shape[] = []) {
+    const ids = new Set(exclude.map((s) => s.id)),
+      allowed = selectable(panel.items);
+    return panel.items.findLast(
+      (s) =>
+        s.type === "frame" &&
+        !ids.has(s.id) &&
+        allowed(s, p) &&
+        hit(s, p, view.zoom),
+    );
+  }
   function create(type: Kind, p: Point): Shape {
     const order = top();
     return {
       id: crypto.randomUUID(),
       type,
+      parent: destination(p)?.id ?? "",
+      ...(type === "frame"
+        ? {
+            clip: true,
+            fill: "#ffffff",
+            name:
+              "프레임 " +
+              (1 + panel.items.filter((s) => s.type === "frame").length),
+          }
+        : {}),
       ...p,
       w: type === "circle" ? 64 : 120,
       h:
@@ -679,6 +715,7 @@ export function mountBoard(
           x: item.x + dx,
           y: item.y + dy,
         }));
+        g.target = destination(end, g.base);
         g.guides = undefined;
         if (!e.altKey && distance * view.zoom > 2) {
           const moving = new Set(g.base.map((s) => s.id));
@@ -733,9 +770,11 @@ export function mountBoard(
     drag = null;
     const { kind, start: a, end: b, preview } = g;
     if (kind === "select") {
+      const allowed = selectable(panel.items);
       const hits = panel.items
         .filter(
           (s) =>
+            allowed(s, s) &&
             s.x >= Math.min(a.x, b.x) &&
             s.x <= Math.max(a.x, b.x) &&
             s.y >= Math.min(a.y, b.y) &&
@@ -758,12 +797,27 @@ export function mountBoard(
       publish({ selected: s ? selection(s.id, false) : [] });
     } else if (kind !== "pan" && writable()) {
       if (kind === "resize" || kind === "rotate" || kind === "move") {
-        if (Math.hypot(a.x - b.x, a.y - b.y) * view.zoom >= 1)
+        if (Math.hypot(a.x - b.x, a.y - b.y) * view.zoom >= 1) {
+          if (kind === "move" && !e.metaKey && !e.ctrlKey) {
+            const roots = new Set(panel.selected);
+            const map = new Map(panel.items.map((s) => [s.id, s]));
+            for (const s of preview)
+              if (roots.has(s.id)) {
+                let p = map.get(s.parent ?? "");
+                while (p?.type === "group") p = map.get(p.parent ?? "");
+                if (p?.id !== g.target?.id) s.parent = g.target?.id ?? "";
+              }
+          }
           store.change(g.base, preview);
+        }
       } else if (panel.simulate && kind === "circle") {
         draft = preview[0]!;
         publish({ failed: true, simulate: false });
-      } else store.add(preview);
+      } else {
+        store.add(preview);
+        if (kind === "frame")
+          publish({ tool: "select", selected: [preview[0]!.id] });
+      }
     }
     draw();
   }
@@ -973,6 +1027,11 @@ export function mountBoard(
       }
       return;
     }
+    if (!mod && !e.altKey && e.code === "KeyF" && writable()) {
+      e.preventDefault();
+      setTool("frame");
+      return;
+    }
     if (mod && e.code === "Digit0") {
       e.preventDefault();
       zoom(1);
@@ -1086,7 +1145,31 @@ export function mountBoard(
     },
     frameSelection,
     unframe,
-    style(patch: Pick<Shape, "font" | "opacity" | "radius">) {
+    fitContents() {
+      const box = chosen()[0];
+      if (!writable() || !box || box.type !== "frame") return;
+      const before = subtree();
+      store.change(before, [
+        fitted(
+          box,
+          before.filter((s) => s.parent === box.id),
+        ),
+        ...before.slice(1),
+      ]);
+    },
+    size(w: number, h: number) {
+      const box = chosen()[0];
+      if (!writable() || !box || !container(box)) return;
+      const before = subtree();
+      const next = {
+        ...box,
+        w,
+        h,
+        ...absolute(box, (w - box.w) / 2, (h - box.h) / 2),
+      };
+      store.change(before, [next, ...before.slice(1)]);
+    },
+    style(patch: Partial<Omit<Shape, "id" | "type" | "parent" | "order">>) {
       if (!writable() || drag || input) return;
       const items = chosen();
       store.change(

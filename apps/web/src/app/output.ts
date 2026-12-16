@@ -1,4 +1,5 @@
-import { withOpacity } from "./frames";
+import { applyMask, masks } from "./clipping";
+import { flags, withOpacity } from "./frames";
 import { fontFamily, corner, bounds, type Shape } from "./geometry";
 import { paint } from "./drawing";
 const ns = "http://www.w3.org/2000/svg";
@@ -12,10 +13,13 @@ export async function output(
   images: Map<string, HTMLImageElement>,
   format: "PNG" | "SVG",
 ) {
+  const { hidden } = flags(items);
+  items = items.filter((s) => !hidden.has(s.id));
+  const chain = masks(items);
   if (!items.length) throw Error("내보낼 객체가 없습니다.");
   const parents = new Map<string, number>();
   items = items.map((s) => withOpacity(s, parents));
-  const { l, r, t, b } = bounds(items),
+  const { l, r, t, b } = bounds(items.filter((s) => chain(s).next().done)),
     pad = 16,
     x = Math.floor(l) - pad,
     y = Math.floor(t) - pad,
@@ -34,8 +38,12 @@ export async function output(
     ctx.fillStyle = "white";
     ctx.fillRect(0, 0, width, height);
     ctx.translate(-x, -y);
-    for (const s of items)
+    for (const s of items) {
+      ctx.save();
+      applyMask(ctx, chain(s));
       paint(ctx, s, 1, false, false, images.get(s.asset ?? ""));
+      ctx.restore();
+    }
     return new Promise<Blob>((resolve, reject) =>
       canvas.toBlob((blob) =>
         blob ? resolve(blob) : reject(Error("PNG 생성 실패")),
@@ -48,6 +56,7 @@ export async function output(
     viewBox: [x, y, width, height].join(" "),
   });
   svg.append(node("rect", { x, y, width, height, fill: "white" }));
+  const clips = new Map<string, string>();
   for (const s of items) {
     const group = node("g", {
       opacity: s.opacity ?? 1,
@@ -68,8 +77,8 @@ export async function output(
           node("rect", {
             ...rect,
             rx: corner(s),
-            fill: "none",
-            stroke: fill,
+            fill: s.fill || "none",
+            stroke: s.stroke === false ? "none" : fill,
             "stroke-width": 1.5,
           }),
         );
@@ -135,7 +144,37 @@ export async function output(
         });
       }
     }
-    svg.append(group);
+    let branch = group;
+    for (const mask of chain(s)) {
+      let id = clips.get(mask.id);
+      if (!id) {
+        id = "frame-" + clips.size;
+        clips.set(mask.id, id);
+        const clip = node("clipPath", { id });
+        clip.append(
+          node("rect", {
+            x: -mask.w / 2,
+            y: -mask.h / 2,
+            width: mask.w,
+            height: mask.h,
+            rx: corner(mask),
+            transform:
+              "translate(" +
+              mask.x +
+              " " +
+              mask.y +
+              ") rotate(" +
+              (mask.angle * 180) / Math.PI +
+              ")",
+          }),
+        );
+        svg.append(clip);
+      }
+      const wrapper = node("g", { "clip-path": "url(#" + id + ")" });
+      wrapper.append(branch);
+      branch = wrapper;
+    }
+    svg.append(branch);
   }
   return new Blob([new XMLSerializer().serializeToString(svg)], {
     type: "image/svg+xml;charset=utf-8",
