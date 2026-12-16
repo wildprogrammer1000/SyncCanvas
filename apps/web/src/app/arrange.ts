@@ -31,7 +31,7 @@ export function expand(items: Shape[], ids: string[]) {
     .filter((s) => {
       const inherited = s.parent && covered.has(s.parent);
       if (inherited || selected.has(s.id) || groups.has(s.group)) {
-        if (s.type === "frame") covered.add(s.id);
+        if (s.type === "frame" || s.type === "group") covered.add(s.id);
         return !inherited;
       }
       return false;

@@ -10,6 +10,7 @@ import {
   Undo2,
   Redo2,
   Layers,
+  Frame,
   ArrowRight,
   MousePointer2,
   Hand,
@@ -43,6 +44,7 @@ type Role = keyof typeof roles | "관리자";
 const tools = {
   select: ["선택", MousePointer2],
   pan: ["화면 이동", Hand],
+  frame: ["프레임 추가", Frame],
   rect: ["사각형 추가", Square],
   circle: ["원 추가", Circle],
   line: ["선 추가", Minus],
@@ -599,12 +601,13 @@ export function Editor({
               )}
               {canChange && (
                 <>
-                  {panel.selected.length > 1 && engine.current && (
-                    <Arrange
-                      engine={engine.current}
-                      items={items.filter((s) => selectedIds.has(s.id))}
-                    />
-                  )}
+                  {(panel.selected.length > 1 || item.type === "group") &&
+                    engine.current && (
+                      <Arrange
+                        engine={engine.current}
+                        items={items.filter((s) => selectedIds.has(s.id))}
+                      />
+                    )}
                   {engine.current && (
                     <Properties
                       all={items}
@@ -613,7 +616,7 @@ export function Editor({
                       engine={engine.current}
                     />
                   )}
-                  {item.type !== "image" && (
+                  {item.type !== "image" && item.type !== "group" && (
                     <div className="swatches">
                       {colors.map((color, i) => (
                         <button

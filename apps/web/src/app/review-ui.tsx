@@ -42,11 +42,7 @@ export function Arrange({ items, engine }: { items: Shape[]; engine: Engine }) {
         <button
           disabled={
             count < 2 ||
-            items.some(
-              (s) =>
-                s.type === "frame" ||
-                (s.parent || "") !== (items[0]!.parent || ""),
-            )
+            items.some((s) => (s.parent || "") !== (items[0]!.parent || ""))
           }
           onClick={() => engine.organize("group")}
         >
@@ -54,7 +50,7 @@ export function Arrange({ items, engine }: { items: Shape[]; engine: Engine }) {
           그룹화
         </button>
         <button
-          disabled={!items.some((s) => s.group)}
+          disabled={items.length !== 1 || items[0]?.type !== "group"}
           onClick={() => engine.organize("ungroup")}
         >
           <Ungroup size={15} />
