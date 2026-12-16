@@ -18,6 +18,7 @@ import {
   absolute,
   local,
   type Shape,
+  type Typography,
   type Kind,
   type Point,
   type View,
@@ -213,6 +214,7 @@ export function mountBoard(
     update(panel);
     draw();
   }
+  let previewFace: string | undefined;
   function draw() {
     peers?.render(view, panel.items, panel.selected);
     prepare(canvas, ctx, view);
@@ -233,7 +235,10 @@ export function mountBoard(
       view,
       selected,
       writable() && selected.size === 1,
-      drag?.preview,
+      drag?.preview ??
+        (previewFace
+          ? chosen().map((s) => fitText({ ...s, font: previewFace }))
+          : undefined),
       assets.get,
       viewport(
         view,
@@ -1321,6 +1326,30 @@ export function mountBoard(
         if (h !== box.h) next.sizingY = "fixed";
       }
       store.change(before, resizeTree(before, next), !!automatic(box));
+    },
+    previewFont(font?: string) {
+      if (disposed) return;
+      previewFace = font;
+      if (font) void loadFont({ font });
+      draw();
+    },
+    typography(patch: Typography & { w?: number; h?: number }) {
+      if (!writable() || drag || input) return;
+      const items = chosen().filter((s) => s.type === "text");
+      store.change(
+        items,
+        items.map((s) => {
+          const w = patch.w ?? s.w,
+            h = patch.h ?? s.h;
+          return fitText({
+            ...s,
+            size: sizeOf(s),
+            box: s.box ?? "width",
+            ...patch,
+            ...absolute(s, (w - s.w) / 2, (h - s.h) / 2),
+          });
+        }),
+      );
     },
     style(patch: Partial<Omit<Shape, "id" | "type" | "parent" | "order">>) {
       if (!writable() || drag || input) return;
