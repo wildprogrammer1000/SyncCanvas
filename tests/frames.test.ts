@@ -106,7 +106,7 @@ test("글꼴·반경·불투명도, 프레임 복제와 해제, 회전 스냅 �
     const input = p.getByLabel("텍스트 입력");
     await input.fill("Frame test");
     await input.press("Enter");
-    await p.getByLabel("폰트").selectOption("serif");
+    await p.getByLabel("폰트").selectOption("myeongjo");
     await layers.last().click({ modifiers: ["Shift"] });
     await button("프레임 만들기").click();
     await expect.poll(() => layers.count()).toBe(3);
@@ -132,14 +132,14 @@ test("글꼴·반경·불투명도, 프레임 복제와 해제, 회전 스냅 �
         const text = data.toString();
         expect(text).toContain('rx="18"');
         expect(text).toContain('opacity="0.55"');
-        expect(text).toContain("Georgia");
+        expect(text).toContain("Noto Serif KR");
         expect(text).toContain("Frame test");
       } else expect(data.readUInt32BE(16)).toBeGreaterThan(240);
     }
     await p.reload();
     await enter();
     await button("Frame test").click();
-    expect(await p.getByLabel("폰트").inputValue()).toBe("serif");
+    expect(await p.getByLabel("폰트").inputValue()).toBe("myeongjo");
     await layers.last().click();
     await p.getByText("X 330", { exact: true }).waitFor();
     expect(await p.getByLabel("상위 프레임").inputValue()).not.toBe("");

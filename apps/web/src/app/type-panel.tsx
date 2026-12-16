@@ -1,0 +1,322 @@
+import { useState, useEffect } from "react";
+import { fonts, fontFamily, type Shape, type Typography } from "./geometry";
+import { catalog, loadFont, face, fontStatus, weight } from "./webfonts";
+import { layoutText, sizeOf } from "./typography";
+import type { mountBoard } from "./board";
+type Engine = ReturnType<typeof mountBoard>;
+const ids = Object.keys(catalog) as (keyof typeof catalog)[];
+export function TypePanel({
+  items,
+  all,
+  engine,
+}: {
+  items: Shape[];
+  all: Shape[];
+  engine: Engine;
+}) {
+  const s = items[0]!;
+  const [query, search] = useState(""),
+    [ko, filter] = useState(false),
+    [open, show] = useState(false);
+  const matches = ids.filter(
+    (id) =>
+      (!ko || catalog[id].korean) &&
+      (
+        fonts[id][0] +
+        (id === "noto" ? "고딕" : id === "code" ? "고정폭" : "명조")
+      )
+        .toLowerCase()
+        .includes(query.trim().toLowerCase()),
+  );
+  useEffect(() => () => engine.previewFont(), [engine]);
+  function shared(get: (s: Shape) => string | number) {
+    const first = get(s);
+    return items.every((t) => get(t) === first) ? first : "";
+  }
+  const patch = engine.typography;
+  const current = String(shared((t) => t.font ?? "system"));
+  const status = fontStatus(s, s.text);
+  const min = Math.max(...items.map((t) => face(t.font)?.min ?? 100)),
+    max = Math.min(...items.map((t) => face(t.font)?.max ?? 900));
+  function select(
+    label: string,
+    key: keyof Typography,
+    options: Record<string, string>,
+    fallback: string,
+  ) {
+    return (
+      <label>
+        {label}
+        <select
+          aria-label={label}
+          value={shared((t) => String(t[key] ?? fallback))}
+          onChange={(e) => patch({ [key]: e.target.value })}
+        >
+          <option disabled hidden value="">
+            혼합
+          </option>
+          {Object.entries(options).map(([v, l]) => (
+            <option key={v} value={v}>
+              {l}
+            </option>
+          ))}
+        </select>
+      </label>
+    );
+  }
+  function numeric(
+    label: string,
+    key: keyof Typography | "w" | "h",
+    fallback: number,
+    low = 0,
+    high = 4096,
+    presets?: number[],
+  ) {
+    const v = shared((t) =>
+      key === "size"
+        ? +sizeOf(t).toFixed(2)
+        : key === "weight"
+          ? weight(t)
+          : Number(t[key] ?? fallback),
+    );
+    return (
+      <label>
+        {label}
+        <input
+          aria-label={label}
+          type="number"
+          key={String(v)}
+          defaultValue={v}
+          placeholder="혼합"
+          min={low}
+          max={high}
+          step="any"
+          list={presets ? key : undefined}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") e.currentTarget.value = String(v);
+            if (["Enter", "Escape"].includes(e.key)) e.currentTarget.blur();
+          }}
+          onBlur={(e) => {
+            const n = e.target.valueAsNumber;
+            if (!Number.isFinite(n)) {
+              e.target.value = String(v);
+              return;
+            }
+            const value = Math.max(low, Math.min(high, n));
+            e.target.value = String(value);
+            if (value !== v) patch({ [key]: value });
+          }}
+        />
+        {presets && (
+          <datalist id={key}>
+            {presets.map((n) => (
+              <option key={n} value={n} />
+            ))}
+          </datalist>
+        )}
+      </label>
+    );
+  }
+  function choose(font: string) {
+    engine.previewFont();
+    patch({ font });
+    show(false);
+    search("");
+  }
+  return (
+    <section className="type-panel">
+      <strong>타이포그래피</strong>
+      <label>
+        폰트
+        <select
+          aria-label="폰트"
+          value={current}
+          onChange={(e) => choose(e.target.value)}
+        >
+          <option disabled hidden value="">
+            혼합
+          </option>
+          {current && !face(current) && (
+            <option value={current}>
+              {Object.hasOwn(fonts, current)
+                ? fonts[current as keyof typeof fonts][0]
+                : current}
+            </option>
+          )}
+          {ids.map((id) => (
+            <option key={id} value={id}>
+              {fonts[id][0]}
+            </option>
+          ))}
+        </select>
+      </label>
+      {status && (
+        <small role="status">
+          {status}
+          {status.includes("실패") && (
+            <button onClick={() => void loadFont(s, true)}>다시 시도</button>
+          )}
+        </small>
+      )}
+      <details
+        open={open}
+        onToggle={(e) => {
+          show(e.currentTarget.open);
+          if (!e.currentTarget.open) engine.previewFont();
+        }}
+        onMouseLeave={() => engine.previewFont()}
+        onBlur={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget)) engine.previewFont();
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            e.stopPropagation();
+            e.preventDefault();
+            show(false);
+            engine.previewFont();
+          }
+          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+            e.preventDefault();
+            const buttons = Array.from(
+              e.currentTarget.querySelectorAll("button"),
+            );
+            const i = buttons.indexOf(e.target as HTMLButtonElement);
+            buttons[
+              (i + (e.key === "ArrowDown" ? 1 : -1) + buttons.length) %
+                buttons.length
+            ]?.focus();
+          }
+        }}
+      >
+        <summary>서체 검색 · 미리보기</summary>
+        <input
+          type="search"
+          placeholder="이름 또는 분류"
+          aria-label="서체 검색"
+          value={query}
+          onChange={(e) => search(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && matches[0] && !e.nativeEvent.isComposing)
+              choose(matches[0]);
+          }}
+        />
+        <label>
+          한글 지원만
+          <input
+            type="checkbox"
+            checked={ko}
+            onChange={(e) => filter(e.target.checked)}
+          />
+        </label>
+        {open &&
+          matches.map((id) => (
+            <button
+              key={id}
+              onFocus={() => engine.previewFont(id)}
+              onMouseEnter={() => engine.previewFont(id)}
+              onMouseLeave={() => engine.previewFont()}
+              onClick={() => choose(id)}
+              style={{ fontFamily: fontFamily({ font: id }) }}
+            >
+              {fonts[id][0]} · 가나다 Aa
+            </button>
+          ))}
+        {!matches.length && <small>검색 결과 없음</small>}
+      </details>
+      {numeric(
+        "글자 크기",
+        "size",
+        24,
+        1,
+        1024,
+        [12, 14, 16, 18, 20, 24, 32, 48, 64, 96],
+      )}
+      {numeric(
+        "굵기",
+        "weight",
+        400,
+        min,
+        max,
+        [100, 200, 300, 400, 500, 600, 700, 800, 900].filter(
+          (n) => n >= min && n <= max,
+        ),
+      )}
+      {items.every((t) => face(t.font)?.italic) && (
+        <label>
+          기울임
+          <input
+            type="checkbox"
+            checked={!!s.italic}
+            onChange={(e) => patch({ italic: e.target.checked })}
+          />
+        </label>
+      )}
+      {select(
+        "상자",
+        "box",
+        { width: "자동 너비", height: "자동 높이", fixed: "고정 크기" },
+        "width",
+      )}
+      {s.box &&
+        s.box !== "width" &&
+        s.sizingX !== "fill" &&
+        numeric("상자 너비", "w", 120, 1, 32768)}
+      {s.box === "fixed" && (
+        <>
+          {numeric("상자 높이", "h", 32, 1, 32768)}
+          <label>
+            넘침 자르기
+            <input
+              type="checkbox"
+              checked={!!s.crop}
+              onChange={(e) => patch({ crop: e.target.checked })}
+            />
+          </label>
+          {layoutText(s).overflow && <small>텍스트가 상자를 벗어납니다.</small>}
+        </>
+      )}
+      {select(
+        "가로 정렬",
+        "justify",
+        { left: "왼쪽", center: "가운데", right: "오른쪽", justify: "양쪽" },
+        "left",
+      )}
+      {select(
+        "세로 정렬",
+        "valign",
+        { top: "위", middle: "중앙", bottom: "아래" },
+        "top",
+      )}
+      {select(
+        "장식",
+        "decoration",
+        { none: "없음", underline: "밑줄", "line-through": "취소선" },
+        "none",
+      )}
+      {select(
+        "행간 단위",
+        "lineUnit",
+        { auto: "자동", px: "px", "%": "%" },
+        "auto",
+      )}
+      {s.lineUnit &&
+        s.lineUnit !== "auto" &&
+        numeric("행간", "line", s.lineUnit === "%" ? 150 : sizeOf(s) * 1.5, 1)}
+      {select("자간 단위", "trackingUnit", { px: "px", "%": "%" }, "px")}
+      {numeric("자간", "tracking", 0, -50, 512)}
+      <details>
+        <summary>문단과 말줄임</summary>
+        {numeric("문단 간격", "paragraph", 0)}
+        {numeric("첫 줄 들여쓰기", "indent", 0)}
+        {select(
+          "목록",
+          "list",
+          { none: "없음", bullet: "글머리표", number: "번호" },
+          "none",
+        )}
+        {numeric("최대 줄 수", "limit", 0)}
+        <small>0은 제한 없음 · 생략한 원문은 유지됩니다.</small>
+      </details>
+    </section>
+  );
+}

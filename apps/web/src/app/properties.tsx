@@ -1,8 +1,9 @@
+import { TypePanel } from "./type-panel";
 import { automatic } from "./auto-layout";
 import { container, descendants } from "./frames";
 import { Frame, Ungroup } from "lucide-react";
 import type { mountBoard } from "./board";
-import { type Constraint, fonts, corner, type Shape } from "./geometry";
+import { type Constraint, corner, type Shape } from "./geometry";
 
 function Numeric({
   label,
@@ -81,7 +82,7 @@ export function Properties({
   );
   const parent = all.find((s) => s.id === first.parent);
   const single = items.length === 1;
-  const font = first.font ?? "system";
+
   return (
     <div className="shape-fields">
       {siblings &&
@@ -278,26 +279,7 @@ export function Properties({
         </>
       )}
       {items.every((s) => s.type === "text") && (
-        <label>
-          폰트
-          <select
-            value={
-              items.every((s) => (s.font ?? "system") === font) ? font : ""
-            }
-            onChange={(e) =>
-              engine.style({ font: e.target.value as keyof typeof fonts })
-            }
-          >
-            <option value="" disabled hidden>
-              혼합
-            </option>
-            {Object.entries(fonts).map(([key, [label, family]]) => (
-              <option key={key} value={key} style={{ fontFamily: family }}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
+        <TypePanel items={items} engine={engine} all={all} />
       )}
       <Numeric
         label="불투명도 (%)"
