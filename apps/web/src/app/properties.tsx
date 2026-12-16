@@ -1,3 +1,4 @@
+import { automatic } from "./auto-layout";
 import { container, descendants } from "./frames";
 import { Frame, Ungroup } from "lucide-react";
 import type { mountBoard } from "./board";
@@ -101,6 +102,88 @@ export function Properties({
           );
         })}
 
+      {siblings && !automatic(first) && (
+        <button onClick={engine.autoLayout} title="Shift + A">
+          자동 레이아웃 추가
+        </button>
+      )}
+      {single &&
+        (automatic(first) || automatic(parent)) &&
+        (["sizingX", "sizingY"] as const).map((axis) => (
+          <label key={axis}>
+            {axis === "sizingX" ? "가로 크기" : "세로 크기"}
+            <select
+              value={first[axis] ?? "fixed"}
+              onChange={(e) => engine.style({ [axis]: e.target.value })}
+            >
+              <option value="fixed">고정</option>
+              {automatic(first) && <option value="hug">내용 맞춤</option>}
+              {automatic(parent) && <option value="fill">채우기</option>}
+            </select>
+          </label>
+        ))}
+      {single && automatic(first) && (
+        <>
+          <label>
+            자동 배치
+            <select
+              value={first.layout}
+              onChange={(e) =>
+                engine.style({ layout: e.target.value as Shape["layout"] })
+              }
+            >
+              <option value="none">해제</option>
+              <option value="row">가로</option>
+              <option value="column">세로</option>
+              <option value="grid">그리드</option>
+            </select>
+          </label>
+          <label>
+            정렬 방식
+            <select
+              value={first.align ?? "start"}
+              onChange={(e) =>
+                engine.style({ align: e.target.value as Shape["align"] })
+              }
+            >
+              <option value="start">시작</option>
+              <option value="center">중앙</option>
+              <option value="end">끝</option>
+            </select>
+          </label>
+          <Numeric
+            label="객체 간격"
+            value={first.gap ?? 8}
+            max={2048}
+            apply={(gap) => engine.style({ gap })}
+          />
+          <Numeric
+            label="내부 여백"
+            value={first.padding ?? 12}
+            max={2048}
+            apply={(padding) => engine.style({ padding })}
+          />
+          {first.layout === "grid" ? (
+            <Numeric
+              label="열 개수"
+              value={first.columns ?? 2}
+              max={100}
+              apply={(columns) =>
+                engine.style({ columns: Math.max(1, columns) })
+              }
+            />
+          ) : (
+            <label>
+              줄바꿈
+              <input
+                type="checkbox"
+                checked={!!first.wrap}
+                onChange={(e) => engine.style({ wrap: e.target.checked })}
+              />
+            </label>
+          )}
+        </>
+      )}
       {single && container(first) && (
         <>
           <label>

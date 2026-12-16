@@ -1,3 +1,5 @@
+import { automatic, layoutFrame } from "./auto-layout";
+import { resizeChild } from "./constraints";
 import { local, absolute, bounds, turn, type Shape } from "./geometry";
 
 export const container = (s: Shape) => s.type === "frame" || s.type === "group";
@@ -108,12 +110,42 @@ export function project(rows: Shape[]) {
     origins.set(s.id, next);
     return next;
   });
+  const hasLayout = list.some(automatic);
+  const raw = new Map(origins);
   for (let i = list.length - 1; i >= 0; i--) {
     let s = list[i]!;
     if (s.type === "group") s = list[i] = fitted(s, children.get(s.id) ?? []);
+    if (automatic(s))
+      s = list[i] = layoutFrame(s, (children.get(s.id) ?? []).reverse()).frame;
     if (s.parent) {
       if (!children.has(s.parent)) children.set(s.parent, []);
       children.get(s.parent)!.push(s);
+    }
+  }
+  if (hasLayout) {
+    // Resolve from the parent down after measuring intrinsic sizes bottom-up.
+    const measured = new Map(list.map((s) => [s.id, s]));
+    const placed = new Map<string, Shape>();
+    for (let i = 0; i < list.length; i++) {
+      const s = list[i]!,
+        p = measured.get(s.parent ?? "");
+      const ancestor = placed.get(s.parent ?? "");
+      let next =
+        placed.get(s.id) ??
+        (p && ancestor ? resizeChild(s, p, ancestor, p.type === "group") : s);
+      if (automatic(s)) {
+        const flow = layoutFrame(next, children.get(s.id) ?? []);
+        next = flow.frame;
+        for (const [id, item] of flow.placed) placed.set(id, item);
+      }
+      placed.set(s.id, next);
+      list[i] = next;
+      const origin = raw.get(s.id)!;
+      const d = local(s, origin);
+      origins.set(
+        s.id,
+        s.type === "group" ? { ...next, ...absolute(next, d.x, d.y) } : next,
+      );
     }
   }
   return { list, origins };

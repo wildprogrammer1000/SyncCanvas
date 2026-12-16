@@ -1,3 +1,4 @@
+import { automatic } from "./auto-layout";
 import { resizeTree } from "./constraints";
 import { IndexeddbPersistence } from "y-indexeddb";
 import { offlineName, prepareShell } from "./offline";
@@ -827,7 +828,11 @@ export function mountBoard(
                 if (p?.id !== g.target?.id) s.parent = g.target?.id ?? "";
               }
           }
-          store.change(g.base, preview);
+          if (kind === "resize" && automatic(g.base[0])) {
+            preview[0]!.sizingX = "fixed";
+            preview[0]!.sizingY = "fixed";
+            store.change(g.base, preview, true);
+          } else store.change(g.base, preview);
         }
       } else if (panel.simulate && kind === "circle") {
         draft = preview[0]!;
@@ -843,7 +848,27 @@ export function mountBoard(
   function frameSelection() {
     wrapSelection("frame");
   }
-  function wrapSelection(type: "frame" | "group") {
+  function autoLayout() {
+    if (!writable() || input || drag || !chosen().length) return;
+    const items = chosen();
+    if (items.length === 1 && container(items[0]!)) {
+      const box = items[0]!;
+      store.change(
+        [box],
+        [
+          {
+            ...box,
+            type: "frame",
+            layout: "row",
+            sizingX: "hug",
+            sizingY: "hug",
+          },
+        ],
+      );
+    } else wrapSelection("frame", true);
+    canvas.focus();
+  }
+  function wrapSelection(type: "frame" | "group", flow = false) {
     if (!writable() || drag || input) return;
     const items = chosen();
     if (
@@ -852,6 +877,8 @@ export function mountBoard(
     )
       return;
     const box = fitted({ ...makeFrame(items), type }, items);
+    if (flow)
+      Object.assign(box, { layout: "row", sizingX: "hug", sizingY: "hug" });
     doc.transact(() => {
       store.add([box]);
       store.change(
@@ -1051,6 +1078,11 @@ export function mountBoard(
       setTool("frame");
       return;
     }
+    if (!mod && e.shiftKey && e.code === "KeyA" && writable()) {
+      e.preventDefault();
+      autoLayout();
+      return;
+    }
     if (mod && e.code === "Digit0") {
       e.preventDefault();
       zoom(1);
@@ -1212,6 +1244,7 @@ export function mountBoard(
       canvas.focus();
     },
     frameSelection,
+    autoLayout,
     unframe,
     fitContents() {
       const box = chosen()[0];
@@ -1235,11 +1268,32 @@ export function mountBoard(
         h,
         ...absolute(box, (w - box.w) / 2, (h - box.h) / 2),
       };
-      store.change(before, resizeTree(before, next));
+      if (automatic(box)) {
+        if (w !== box.w) next.sizingX = "fixed";
+        if (h !== box.h) next.sizingY = "fixed";
+      }
+      store.change(before, resizeTree(before, next), !!automatic(box));
     },
     style(patch: Partial<Omit<Shape, "id" | "type" | "parent" | "order">>) {
       if (!writable() || drag || input) return;
       const items = chosen();
+      if (items.length === 1 && patch.layout === "none") {
+        const before = subtree();
+        store.change(
+          before,
+          [
+            {
+              ...items[0]!,
+              layout: "none",
+              sizingX: "fixed",
+              sizingY: "fixed",
+            },
+            ...before.slice(1),
+          ],
+          true,
+        );
+        return;
+      }
       store.change(
         items,
         items.map((s) => {

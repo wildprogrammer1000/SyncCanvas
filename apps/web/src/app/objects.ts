@@ -126,10 +126,11 @@ export function objectStore(doc: Y.Doc, notify: (items: Shape[]) => void) {
         ids.forEach((id) => objects.delete(id));
       });
     },
-    change(before: Shape[], after: Shape[]) {
+    change(before: Shape[], after: Shape[], bake = false) {
       doc.transact(() => {
         migrate();
         const moved = new Map<string, Shape>();
+        const previous = new Map(before.map((s) => [s.id, s]));
         after.forEach((s, i) => {
           const base = before[i],
             row = objects.get(s.id);
@@ -146,7 +147,20 @@ export function objectStore(doc: Y.Doc, notify: (items: Shape[]) => void) {
             moved.get(parent) ??
             origins.get(parent) ??
             (parent ? (objects.get(parent)?.toJSON() as Shape) : undefined);
+          const oldParent = previous.get(base.parent ?? "");
+          // A parent translation/rotation does not own its children's poses.
+          // Never overwrite a peer's concurrent child move with our drag snapshot.
+          const inherited =
+            oldParent &&
+            ref &&
+            base.relative &&
+            base.parent === s.parent &&
+            Math.abs(base.angle - oldParent.angle - (s.angle - ref.angle)) <
+              1e-8 &&
+            Math.abs(local(oldParent, base).x - local(ref, pose).x) < 1e-8 &&
+            Math.abs(local(oldParent, base).y - local(ref, pose).y) < 1e-8;
           const changed =
+            bake ||
             base.parent !== s.parent ||
             base.x !== s.x ||
             base.y !== s.y ||
@@ -155,7 +169,7 @@ export function objectStore(doc: Y.Doc, notify: (items: Shape[]) => void) {
           const value = changed ? encodePose(pose, ref) : s;
           for (const k of Object.keys(value) as (keyof Shape)[]) {
             if (k === "x" || k === "y" || k === "angle" || k === "relative") {
-              if (!changed) continue;
+              if (!changed || (!bake && inherited)) continue;
               const from = row.get(k),
                 to = value[k];
               if (
@@ -166,13 +180,18 @@ export function objectStore(doc: Y.Doc, notify: (items: Shape[]) => void) {
               )
                 continue;
               if (
+                !bake &&
                 !ref &&
                 !base.relative &&
                 base[k] === s[k] &&
                 s.type !== "group"
               )
                 continue;
-            } else if (base[k] === s[k]) continue;
+            } else if (
+              base[k] === s[k] &&
+              !(bake && (k === "w" || k === "h") && row.get(k) !== s[k])
+            )
+              continue;
             row.set(k, value[k]);
           }
         });

@@ -359,6 +359,7 @@ export function ReviewTools({
                 "Shift + 1": "전체 보기",
                 "Ctrl/⌘ + 0": "100% 배율",
                 F: "빈 프레임 그리기",
+                "Shift + A": "자동 레이아웃",
                 "Enter / Shift + Enter": "하위 / 상위 레이어",
                 "Ctrl/⌘ + 클릭": "내부 직접 선택",
                 "Ctrl/⌘ + Alt + G": "프레임 만들기",
