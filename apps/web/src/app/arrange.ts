@@ -25,8 +25,17 @@ export function expand(items: Shape[], ids: string[]) {
     groups = new Set(
       items.filter((s) => s.group && selected.has(s.id)).map((s) => s.group),
     );
+  // A selected ancestor already transforms its entire subtree.
+  const covered = new Set<string>();
   return items
-    .filter((s) => selected.has(s.id) || groups.has(s.group))
+    .filter((s) => {
+      const inherited = s.parent && covered.has(s.parent);
+      if (inherited || selected.has(s.id) || groups.has(s.group)) {
+        if (s.type === "frame") covered.add(s.id);
+        return !inherited;
+      }
+      return false;
+    })
     .map((s) => s.id);
 }
 export function arrange(items: Shape[], mode: Align) {

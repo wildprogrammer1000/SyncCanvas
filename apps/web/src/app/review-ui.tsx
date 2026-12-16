@@ -39,7 +39,17 @@ export function Arrange({ items, engine }: { items: Shape[]; engine: Engine }) {
   return (
     <div className="arrange">
       <div className="row">
-        <button disabled={count < 2} onClick={() => engine.organize("group")}>
+        <button
+          disabled={
+            count < 2 ||
+            items.some(
+              (s) =>
+                s.type === "frame" ||
+                (s.parent || "") !== (items[0]!.parent || ""),
+            )
+          }
+          onClick={() => engine.organize("group")}
+        >
           <Group size={15} />
           그룹화
         </button>
@@ -352,6 +362,8 @@ export function ReviewTools({
                 "휠 / 두 손가락": "확대·축소",
                 "Shift + 1": "전체 보기",
                 "Ctrl/⌘ + 0": "100% 배율",
+                "Ctrl/⌘ + Alt + G": "프레임 만들기",
+                "Ctrl 또는 Alt + 회전": "15°씩 회전",
                 "Ctrl/⌘ + G": "그룹화",
                 "Ctrl/⌘ + Shift + G": "그룹 해제",
                 "Alt + 드래그": "스냅 없이 이동",

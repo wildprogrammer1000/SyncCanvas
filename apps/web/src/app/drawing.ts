@@ -1,5 +1,11 @@
-import { handles, type Shape, type Point, type View } from "./geometry";
-export const font = "system-ui, sans-serif";
+import {
+  fontFamily,
+  corner,
+  handles,
+  type Shape,
+  type Point,
+  type View,
+} from "./geometry";
 export function paint(
   ctx: CanvasRenderingContext2D,
   s: Shape,
@@ -14,6 +20,13 @@ export function paint(
   ctx.fillStyle = ctx.strokeStyle = s.color;
   const x = -s.w / 2,
     y = -s.h / 2;
+  ctx.save();
+  if (s.opacity !== undefined) ctx.globalAlpha *= s.opacity;
+  if (s.type === "image" && s.radius) {
+    ctx.beginPath();
+    ctx.roundRect(x, y, s.w, s.h, corner(s));
+    ctx.clip();
+  }
   switch (s.type) {
     case "image":
       if (image) ctx.drawImage(image, x, y, s.w, s.h);
@@ -24,8 +37,18 @@ export function paint(
         ctx.fillText("이미지", x + 4, 0, s.w);
       }
       break;
+    case "frame":
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(x, y, s.w, s.h, corner(s));
+      ctx.stroke();
+      break;
     case "rect":
-      ctx.fillRect(x, y, s.w, s.h);
+      if (s.radius) {
+        ctx.beginPath();
+        ctx.roundRect(x, y, s.w, s.h, corner(s));
+        ctx.fill();
+      } else ctx.fillRect(x, y, s.w, s.h);
       break;
     case "circle":
       ctx.beginPath();
@@ -43,7 +66,7 @@ export function paint(
     case "text": {
       const lines = s.text.split("\n"),
         line = s.h / lines.length;
-      ctx.font = line * 0.76 + "px " + font;
+      ctx.font = line * 0.76 + "px " + fontFamily(s);
       ctx.textBaseline = "middle";
       lines.forEach((text, i) =>
         ctx.fillText(text, x, y + (i + 0.5) * line, s.w),
@@ -51,6 +74,7 @@ export function paint(
       break;
     }
   }
+  ctx.restore();
   if (selected) {
     ctx.lineWidth = 1.5 / z;
     ctx.strokeStyle = "#4633da";

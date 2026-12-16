@@ -1,5 +1,6 @@
 import * as Y from "yjs";
-import type { Shape } from "./geometry";
+import { hierarchy } from "./frames";
+import { fonts, type Shape } from "./geometry";
 export function objectStore(doc: Y.Doc, notify: (items: Shape[]) => void) {
   const objects = doc.getMap<Y.Map<unknown>>("objects");
   // Yjs reports both top-level replacements and nested field edits.
@@ -29,7 +30,14 @@ export function objectStore(doc: Y.Doc, notify: (items: Shape[]) => void) {
       const s = entry.toJSON() as Shape;
       if (
         s.id === id &&
-        ["rect", "circle", "line", "text", "image"].includes(s.type) &&
+        ["rect", "circle", "line", "text", "image", "frame"].includes(s.type) &&
+        (s.parent === undefined || typeof s.parent === "string") &&
+        (s.font === undefined ||
+          (typeof s.font === "string" && Object.hasOwn(fonts, s.font))) &&
+        (s.opacity === undefined ||
+          (Number.isFinite(s.opacity) && s.opacity >= 0 && s.opacity <= 1)) &&
+        (s.radius === undefined ||
+          (Number.isFinite(s.radius) && s.radius >= 0)) &&
         typeof s.text === "string" &&
         typeof s.color === "string" &&
         (!s.group || typeof s.group === "string") &&
@@ -44,8 +52,10 @@ export function objectStore(doc: Y.Doc, notify: (items: Shape[]) => void) {
       else rows.delete(id);
     }
     notify(
-      [...rows.values()].sort(
-        (a, b) => a.order - b.order || (a.id < b.id ? -1 : 1),
+      hierarchy(
+        [...rows.values()].sort(
+          (a, b) => a.order - b.order || (a.id < b.id ? -1 : 1),
+        ),
       ),
     );
   });

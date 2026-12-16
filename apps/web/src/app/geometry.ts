@@ -1,6 +1,15 @@
 export type Point = { x: number; y: number };
 export type View = Point & { zoom: number };
-export type Kind = "rect" | "circle" | "line" | "text" | "image";
+export type Kind = "rect" | "circle" | "line" | "text" | "image" | "frame";
+export const fonts = {
+  system: ["기본", "system-ui, sans-serif"],
+  sans: ["고딕", "Arial, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif"],
+  serif: ["명조", "Georgia, 'AppleMyungjo', 'Batang', serif"],
+  mono: ["고정폭", "Menlo, Consolas, monospace"],
+  cursive: ["손글씨", "'Bradley Hand', 'Comic Sans MS', cursive"],
+} as const;
+export const fontFamily = (s: Shape) => fonts[s.font ?? "system"][1];
+export const corner = (s: Shape) => Math.min(s.radius ?? 0, s.w / 2, s.h / 2);
 export type Shape = Point & {
   id: string;
   type: Kind;
@@ -11,9 +20,14 @@ export type Shape = Point & {
   color: string;
   text: string;
   group?: string;
+  parent?: string;
+  opacity?: number;
+  radius?: number;
+  font?: keyof typeof fonts;
   asset?: string;
 };
 export const labels = {
+  frame: "프레임",
   circle: "원",
   rect: "사각형",
   line: "선",
@@ -52,6 +66,14 @@ export function hit(s: Shape, p: Point, z: number) {
   if (s.type === "line")
     return Math.hypot(Math.max(0, Math.abs(x) - s.w / 2), y) <= 1.5 + 5 / z;
   if (s.type === "circle") return Math.hypot((2 * x) / s.w, (2 * y) / s.h) <= 1;
+  const r = corner(s);
+  if (r)
+    return (
+      Math.hypot(
+        Math.max(0, Math.abs(x) - s.w / 2 + r),
+        Math.max(0, Math.abs(y) - s.h / 2 + r),
+      ) <= r
+    );
   return Math.abs(x) <= s.w / 2 && Math.abs(y) <= s.h / 2;
 }
 export function handles(s: Shape, z: number) {
