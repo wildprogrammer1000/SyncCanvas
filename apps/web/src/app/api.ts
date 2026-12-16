@@ -36,6 +36,7 @@ export const roles = {
   VIEWER: "열람자",
 } as const;
 export type OpenBoard = Board & {
+  generation: number;
   expiresAt?: string;
   workspaceId?: string | null;
   viewerOnlySharing?: boolean;
