@@ -111,10 +111,14 @@ export function project(rows: Shape[]) {
     return next;
   });
   const hasLayout = list.some(automatic);
-  const raw = new Map(origins);
+
   for (let i = list.length - 1; i >= 0; i--) {
     let s = list[i]!;
-    if (s.type === "group") s = list[i] = fitted(s, children.get(s.id) ?? []);
+    if (s.type === "group")
+      s = list[i] = fitted(
+        s,
+        (children.get(s.id) ?? []).filter((k) => !k.hidden),
+      );
     if (automatic(s))
       s = list[i] = layoutFrame(s, (children.get(s.id) ?? []).reverse()).frame;
     if (s.parent) {
@@ -140,7 +144,7 @@ export function project(rows: Shape[]) {
       }
       placed.set(s.id, next);
       list[i] = next;
-      const origin = raw.get(s.id)!;
+      const origin = origins.get(s.id)!;
       const d = local(s, origin);
       origins.set(
         s.id,

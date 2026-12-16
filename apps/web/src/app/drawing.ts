@@ -13,6 +13,7 @@ export function paint(
   selected: boolean,
   controls: boolean,
   image?: HTMLImageElement,
+  outlineOnly = false,
 ) {
   ctx.save();
   ctx.translate(s.x, s.y);
@@ -22,62 +23,63 @@ export function paint(
     y = -s.h / 2;
   ctx.save();
   if (s.opacity !== undefined) ctx.globalAlpha *= s.opacity;
-  if (s.type === "image" && s.radius) {
+  if (!outlineOnly && s.type === "image" && s.radius) {
     ctx.beginPath();
     ctx.roundRect(x, y, s.w, s.h, corner(s));
     ctx.clip();
   }
-  switch (s.type) {
-    case "image":
-      if (image) ctx.drawImage(image, x, y, s.w, s.h);
-      else {
-        ctx.fillStyle = "#edeafb";
-        ctx.fillRect(x, y, s.w, s.h);
-        ctx.fillStyle = "#5147a5";
-        ctx.fillText("이미지", x + 4, 0, s.w);
-      }
-      break;
-    case "frame":
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.roundRect(x, y, s.w, s.h, corner(s));
-      if (s.fill) {
-        ctx.fillStyle = s.fill;
-        ctx.fill();
-      }
-      if (s.stroke !== false) ctx.stroke();
-      break;
-    case "rect":
-      if (s.radius) {
+  if (!outlineOnly)
+    switch (s.type) {
+      case "image":
+        if (image) ctx.drawImage(image, x, y, s.w, s.h);
+        else {
+          ctx.fillStyle = "#edeafb";
+          ctx.fillRect(x, y, s.w, s.h);
+          ctx.fillStyle = "#5147a5";
+          ctx.fillText("이미지", x + 4, 0, s.w);
+        }
+        break;
+      case "frame":
+        ctx.lineWidth = 1.5;
         ctx.beginPath();
         ctx.roundRect(x, y, s.w, s.h, corner(s));
+        if (s.fill) {
+          ctx.fillStyle = s.fill;
+          ctx.fill();
+        }
+        if (s.stroke !== false) ctx.stroke();
+        break;
+      case "rect":
+        if (s.radius) {
+          ctx.beginPath();
+          ctx.roundRect(x, y, s.w, s.h, corner(s));
+          ctx.fill();
+        } else ctx.fillRect(x, y, s.w, s.h);
+        break;
+      case "circle":
+        ctx.beginPath();
+        ctx.ellipse(0, 0, -x, -y, 0, 0, Math.PI * 2);
         ctx.fill();
-      } else ctx.fillRect(x, y, s.w, s.h);
-      break;
-    case "circle":
-      ctx.beginPath();
-      ctx.ellipse(0, 0, -x, -y, 0, 0, Math.PI * 2);
-      ctx.fill();
-      break;
-    case "line":
-      ctx.beginPath();
-      ctx.lineWidth = 3;
-      ctx.lineCap = "round";
-      ctx.moveTo(x, 0);
-      ctx.lineTo(-x, 0);
-      ctx.stroke();
-      break;
-    case "text": {
-      const lines = s.text.split("\n"),
-        line = s.h / lines.length;
-      ctx.font = line * 0.76 + "px " + fontFamily(s);
-      ctx.textBaseline = "middle";
-      lines.forEach((text, i) =>
-        ctx.fillText(text, x, y + (i + 0.5) * line, s.w),
-      );
-      break;
+        break;
+      case "line":
+        ctx.beginPath();
+        ctx.lineWidth = 3;
+        ctx.lineCap = "round";
+        ctx.moveTo(x, 0);
+        ctx.lineTo(-x, 0);
+        ctx.stroke();
+        break;
+      case "text": {
+        const lines = s.text.split("\n"),
+          line = s.h / lines.length;
+        ctx.font = line * 0.76 + "px " + fontFamily(s);
+        ctx.textBaseline = "middle";
+        lines.forEach((text, i) =>
+          ctx.fillText(text, x, y + (i + 0.5) * line, s.w),
+        );
+        break;
+      }
     }
-  }
   ctx.restore();
   if (selected) {
     ctx.lineWidth = 1.5 / z;

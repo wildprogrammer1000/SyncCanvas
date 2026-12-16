@@ -69,8 +69,14 @@ export function Properties({
     ).map((s) => s.id),
   );
   const parents = all.flatMap((s, i) =>
-    s.type === "frame" && !excluded.has(s.id)
-      ? [{ id: s.id, index: i + 1 }]
+    container(s) && !excluded.has(s.id)
+      ? [
+          {
+            id: s.id,
+            label:
+              s.name || (s.type === "frame" ? "프레임 " : "그룹 ") + (i + 1),
+          },
+        ]
       : [],
   );
   const parent = all.find((s) => s.id === first.parent);
@@ -311,7 +317,7 @@ export function Properties({
       )}
       {siblings && parents.length > 0 && (
         <label>
-          상위 프레임
+          {parent?.type === "group" ? "상위 그룹" : "상위 프레임"}
           <select
             value={first.parent ?? ""}
             onChange={(e) => engine.reparent(e.target.value)}
@@ -319,7 +325,7 @@ export function Properties({
             <option value="">없음</option>
             {parents.map((p) => (
               <option key={p.id} value={p.id}>
-                프레임 {p.index}
+                {p.label}
               </option>
             ))}
           </select>

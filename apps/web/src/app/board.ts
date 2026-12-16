@@ -156,11 +156,11 @@ export function mountBoard(
     const state = flags(items);
     unavailable = new Set([...state.hidden, ...state.locked]);
     if (drag?.base.length && ["resize", "rotate", "move"].includes(drag.kind)) {
-      const ids = new Set(items.map((s) => s.id));
+      const ids = new Map(items.map((s) => [s.id, s.parent ?? ""]));
       if (
         drag.base.some(
           (s) =>
-            !ids.has(s.id) ||
+            ids.get(s.id) !== (s.parent ?? "") ||
             (panel.selected.includes(s.id) && unavailable.has(s.id)),
         )
       )
@@ -580,11 +580,12 @@ export function mountBoard(
     if (!leaf || deep) return leaf;
     const index = new Map(panel.items.map((s) => [s.id, s]));
     const path = [leaf];
-    while (path[0]!.parent) {
-      const parent = index.get(path[0]!.parent!);
+    while (path.at(-1)!.parent) {
+      const parent = index.get(path.at(-1)!.parent!);
       if (!parent) break;
-      path.unshift(parent);
+      path.push(parent);
     }
+    path.reverse();
     const i = path.findIndex((s) => panel.selected.includes(s.id));
     if (i >= 0) return path[Math.min(path.length - 1, i + (step ? 1 : 0))];
     const sibling = chosen()[0]?.parent;
@@ -737,7 +738,9 @@ export function mountBoard(
           const moving = new Set(g.base.map((s) => s.id));
           const result = snap(
             g.preview,
-            panel.items.filter((s) => !moving.has(s.id)),
+            panel.items.filter(
+              (s) => !moving.has(s.id) && !unavailable.has(s.id),
+            ),
             view.zoom,
           );
           g.preview = result.items;
@@ -877,6 +880,9 @@ export function mountBoard(
     )
       return;
     const box = fitted({ ...makeFrame(items), type }, items);
+    if (type === "frame")
+      box.name =
+        "프레임 " + (panel.items.filter((s) => s.type === "frame").length + 1);
     if (flow)
       Object.assign(box, { layout: "row", sizingX: "hug", sizingY: "hug" });
     doc.transact(() => {
@@ -1066,7 +1072,9 @@ export function mountBoard(
       if (!first) return;
       const next = e.shiftKey
         ? panel.items.find((s) => s.id === first.parent)
-        : panel.items.find((s) => s.parent === first.id);
+        : panel.items.find(
+            (s) => s.parent === first.id && !unavailable.has(s.id),
+          );
       if (next && !unavailable.has(next.id)) {
         e.preventDefault();
         publish({ selected: [next.id] });
@@ -1342,7 +1350,10 @@ export function mountBoard(
       publish({ tool: "select", selected: [shape.id] });
     },
     async exportFile(format: "PNG" | "SVG", selected: boolean) {
-      const items = selected ? subtree() : panel.items;
+      const hidden = flags(panel.items).hidden;
+      const items = (selected ? subtree() : panel.items).filter(
+        (s) => !hidden.has(s.id),
+      );
       const images = await assets.ready(
         items.flatMap((s) => (s.type === "image" && s.asset ? [s.asset] : [])),
       );
