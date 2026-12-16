@@ -1,5 +1,7 @@
 # SyncCanvas
 
+**Phase 8.5 · 보안 강화** — [변경된 공유·저장 정책과 배포 전 확인 사항](#phase-85-보안-운영)
+
 **Phase 8 · 공개 체험과 운영 검증** — [포트폴리오 색인](portfolio/README.md) · [협업 시연](portfolio/p8-demo.mp4) · [아키텍처·ERD·복구 기록](portfolio/10-phase8.md)
 
 **Phase 7 · 대형 보드와 키보드 편집** — [측정 보고서](portfolio/09-phase7.md) · [키보드 시연](portfolio/p7-keyboard.mp4) · [측정값](portfolio/p7/summary.json)
@@ -30,7 +32,7 @@
 
 - **초대받은 사용자**(기본): 아이디를 입력해 초대하면 해당 계정의 ‘공유받은 보드’에 바로 표시됩니다. 로그인해야 하며 별도 수락은 필요 없습니다. 목록에서 개별 권한을 지정하거나 초대를 취소합니다.
 - **모든 사람**: 링크가 있다면 비회원도 기본 권한으로 참여합니다. 공개 상태에서는 사용자별 설정 대신 공통 권한을 적용합니다. 링크를 전달받은 사람도 접근할 수 있습니다.
-- **권한**: 처음에는 읽기 전용입니다. Team·Enterprise는 편집 가능을 선택할 수 있습니다. 워크스페이스 멤버에게는 기존 멤버 역할이 우선합니다. 링크를 끄면 게스트 접근은 중단되지만 주소와 초대 목록은 보존됩니다. 기존 기간제 초대 링크는 새 공유 설정을 처음 활성화하면 회수됩니다.
+- **권한**: 처음에는 읽기 전용입니다. Team·Enterprise는 편집 가능을 선택할 수 있습니다. 워크스페이스 멤버에게는 기존 멤버 역할이 우선합니다. 링크를 끄면 이전 주소는 폐기되고 초대 목록은 유지됩니다. 기존 기간제 초대 링크는 새 공유 설정을 처음 활성화하면 회수됩니다.
 
 [데모 체험](http://127.0.0.1:3100/?demo=1)은 시작할 때마다 별도 보드를 만듭니다. 생성 후 최대 2시간만 유지되며 링크를 받은 누구나 편집할 수 있습니다. 민감한 내용을 입력하지 마세요.
 
@@ -80,8 +82,8 @@ SyncCanvas는 기술 포트폴리오 시연용입니다. 기존 개인 Lightsail
 
 ### 이미지 저장소 · S3와 CloudFront
 
-- 공용 버킷 `seungjuh`(서울, `ap-northeast-2`)의 운영 경로는 `synccanvas/boards/<보드별 UUID>/<SHA-256>.<확장자>`, 로컬은 `synccanvas-local/boards/…`입니다. 파일 ID는 동일하며 보드별 UUID는 DB에서 관리합니다. 신규 파일은 디스크에 쓰지 않습니다.
-- API는 업로드 권한과 파일 형식을 검사하고 S3에 조건부 저장합니다. 조회는 보드 권한을 확인한 후 API가 `https://storage.seungjuh.com/<객체 키>`에서 읽어 원본 해시를 확인합니다. CloudFront 실패 시 S3에서 직접 읽습니다. 브라우저에 원본 URL이나 AWS 자격 증명을 전달하지 않습니다. 현재 CloudFront 주소는 서명 없이 접근 가능하므로 전체 객체 URL을 공개하지 마세요.
+- 공용 버킷 `seungjuh`(서울, `ap-northeast-2`)의 운영 경로는 `synccanvas/boards/<보드별 UUID>/<콘텐츠 ID>.<키 지문>.enc`, 로컬은 `synccanvas-local/boards/…`입니다. 파일 ID는 동일하며 보드별 UUID는 DB에서 관리합니다. 신규 파일은 디스크에 쓰지 않습니다.
+- API는 업로드 권한과 파일 형식을 검사하고 신규 이미지를 AES-256-GCM으로 암호화해 S3에 조건부 저장합니다. 조회는 보드 권한을 확인한 후 API가 `https://storage.seungjuh.com/<객체 키>`에서 읽어 복호화하고 인증 태그와 원본 해시를 확인합니다. CloudFront 실패 시 S3에서 직접 읽습니다. 브라우저에 원본 URL이나 AWS 자격 증명을 전달하지 않습니다. 현재 CloudFront 주소는 서명 없이 접근 가능하므로 전체 객체 URL을 공개하지 마세요.
 - 로컬은 `ASSET_ENV=local`(기본), AWS SDK 기본 자격 증명 체인을 사용합니다. 운영은 [운영 Compose](compose.production.yaml)의 `ASSET_ENV=production`과 서버의 AWS 자격 증명을 사용합니다. 역할을 연결하거나 서버 전용 환경 변수 `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, 임시 키라면 `AWS_SESSION_TOKEN`을 설정합니다. 환경별로 `arn:aws:s3:::seungjuh/synccanvas/*` 또는 `arn:aws:s3:::seungjuh/synccanvas-local/*`에만 `s3:PutObject`, `s3:GetObject` 권한을 부여합니다. CI는 실제 AWS 대신 로컬 테스트 서버를 사용합니다.
 - 배포 시 운영 Compose도 갱신하고 마이그레이션을 적용합니다. 기존 디스크 원본은 읽기 전용으로 유지하므로 이전이 끝나기 전까지 DB, S3 원본과 기존 assets 볼륨을 함께 보존하세요.
 
@@ -92,4 +94,27 @@ cd /opt/synccanvas
 export APP_IMAGE="$(cat current)"
 docker compose -f compose.production.yaml ps
 docker compose -f compose.production.yaml logs --tail=50 web api
+~~~
+
+## Phase 8.5 보안 운영
+
+이전 버전과 달리 **공유 → 링크 재발급 → 재발급 확정**으로 기존 주소를 폐기할 수 있습니다. 링크를 끄는 경우에도 이전 주소는 다시 사용할 수 없습니다. 공개 링크로만 접근한 계정은 새 링크를 열어야 합니다. 아이디로 초대한 계정과 멤버의 설정은 그대로 남습니다.
+
+로그아웃하면 해당 브라우저에서 이 계정의 IndexedDB 문서·이미지와 오프라인 경로 캐시를 삭제합니다. **다른 탭의 미전송 작업까지 저장 완료를 확인한 뒤 로그아웃하세요.** 삭제가 차단되면 안내에 따라 열려 있는 탭을 닫고 사이트 데이터를 정리합니다. 오프라인 기기에 이미 저장된 사본을 서버가 원격 삭제하지는 않습니다.
+
+- 버전 기록은 자동 백업 포함 보드당 30개, 합계 32 MiB까지입니다. 한도에 도달하면 소유자·관리자가 버전을 선택하여 삭제할 수 있습니다. 삭제는 영구적이며 현재 보드에는 영향을 주지 않습니다. 백업에 실패하면 복원을 진행하지 않습니다.
+- 신규 이미지 용량은 워크스페이스당 100 MiB이며 같은 보드에서 동일한 파일을 다시 사용하면 중복 집계하지 않습니다. 저장 전 용량과 키를 예약합니다. 전송 실패 시 같은 파일로 재시도하면 기존 예약을 재사용합니다. 이전 버전 복원을 위해 캔버스에서 삭제한 이미지도 포함합니다. 이 한도는 서버 전체 디스크 한도가 아닙니다.
+- Nginx는 외부 프레임 삽입을 거부하고, 이미지 업로드와 버전 저장·복원 요청을 IP별로 제한합니다. CSP는 Next.js와 오프라인 셸에 필요한 인라인 스크립트·스타일을 허용하므로 모든 스크립트 삽입을 차단하는 정책은 아닙니다.
+
+### 배포 전 확인
+
+1. 단일 인스턴스의 기존 DB와 이미지 볼륨을 백업합니다. [마이그레이션 0010](apps/api/prisma/migrations/0010_protected_assets/migration.sql)은 파일별 키와 원본 크기를 저장합니다. DB 백업에 복호화 키가 들어 있으므로 접근을 제한하고 S3 객체와 함께 보존합니다. DB만 이전 시점으로 돌리면 백업 이후 이미지 키를 잃을 수 있습니다.
+2. 호스트의 [운영 Compose](compose.production.yaml), [배포 스크립트](deploy/release.sh), [롤백 함수](deploy/rollout.sh)와 [Nginx 설정](deploy/nginx.conf)을 함께 갱신합니다. 운영 prefix 전용 S3 권한을 확인하고 Nginx는 설정 검사 후 다시 로드합니다. main 병합 시 기존 자동 배포가 실행되므로 먼저 호스트 준비를 마칩니다.
+3. 기존 평문 S3 객체는 API가 S3에서 직접 읽습니다. 공용 CloudFront의 서명 설정이나 기존 객체는 코드 배포로 바뀌지 않습니다. 이전 범위는 해당 환경의 서비스 prefix로 한정합니다. 기존 파일을 같은 보드에 다시 업로드해 암호화된 객체와 DB 키를 만들고, 원본 해시와 버전 복원을 확인합니다. 별도 백업 후 이전 평문 객체의 공개 경로를 차단하고 해당 URL의 CloudFront 캐시를 무효화합니다. 다른 서비스의 객체와 배포 설정을 일괄 변경하지 않습니다. 이미 내려받은 사본은 회수할 수 없습니다.
+4. 공개 상태 확인은 /api/health만 사용합니다. [외부 검사](deploy/smoke.py)는 HTTPS/WSS와 지표 차단, 프레임 정책을 점검합니다. 저장 지표는 API 컨테이너 내부에서 조회합니다.
+
+~~~sh
+cd /opt/synccanvas
+export APP_IMAGE="$(cat current)"
+docker compose -f compose.production.yaml exec -T api node -e "fetch('http://127.0.0.1:4100/health/metrics').then(r=>r.json()).then(console.log)"
 ~~~

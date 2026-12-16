@@ -2,6 +2,7 @@
 
 [서비스](https://synccanvas.seungjuh.com) · [실행 방법](../README.md) · [기획서](01-phase-plan.md) · [최종 시연 영상](p8-demo.mp4)
 
+- [P8.5 보안 정책과 배포 순서](../README.md#phase-85-보안-운영)
 - [P8 아키텍처·ERD·기술 결정·인수와 복구 기록](10-phase8.md)
 - [P7 1만 객체 성능 측정과 접근성](09-phase7.md) · [원본 측정값](p7/)
 - [P6 오프라인 편집과 버전 복구](08-phase6.md)
