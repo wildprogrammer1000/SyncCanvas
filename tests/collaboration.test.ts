@@ -71,7 +71,7 @@ test("별도 두 탭에서 커서 좌표, 동시 색·이동, 개인 이력, 삭
     await a.mouse.up();
     for (const p of [a, b]) {
       await p.locator(".save.saved").waitFor();
-      expect(await p.locator(".layers button").count()).toBe(0);
+      expect(await p.locator(".layers button[data-row]").count()).toBe(0);
     }
     await b.close();
     await a.getByLabel("참여자 1명").waitFor();
