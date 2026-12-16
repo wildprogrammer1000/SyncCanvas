@@ -853,3 +853,43 @@ header > b {
 .billing-link:hover {
   background: #eeebff;
 }
+.space-info {
+  width: min(440px, 94vw);
+}
+.space-info h2 {
+  justify-content: space-between;
+}
+.space-info h3 {
+  margin: 16px 0;
+  padding: 14px 16px;
+  background: #f3f1ff;
+  color: #4938b7;
+  font-size: 17px;
+  font-weight: 700;
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.space-info dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 12px 20px;
+}
+.space-info dt {
+  color: #646983;
+}
+.space-info dd {
+  text-align: right;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+.space-info .row {
+  border-top: 1px solid var(--line);
+  margin-top: 20px;
+  padding-top: 16px;
+}
+.space-info a {
+  margin: 0;
+}
+.workspace-choice p {
+  overflow-wrap: anywhere;
+}

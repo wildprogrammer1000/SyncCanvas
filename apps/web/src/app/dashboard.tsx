@@ -2,6 +2,8 @@ import { Modal } from "./modal";
 import { useState, useEffect, useRef } from "react";
 import {
   CreditCard,
+  Info,
+  X,
   Mail,
   Archive,
   Folder,
@@ -52,7 +54,7 @@ export function Dashboard({ account }: { account: Account }) {
     [target, setTarget] = useState<Board>();
   const [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
-  const [team, setTeam] = useState<"inbox" | "members" | null>(null);
+  const [team, setTeam] = useState<"inbox" | "members" | "info" | null>(null);
   const space =
     me.spaces.find((s) => s.id === spaceId) ??
     me.spaces.find((s) => s.role === "OWNER") ??
@@ -78,7 +80,7 @@ export function Dashboard({ account }: { account: Account }) {
     if (spaceId !== space.id) {
       setSpace(space.id);
       filterBy("all");
-      if (team === "members") setTeam(null);
+      if (team !== "inbox") setTeam(null);
       show(null);
     }
     if (!manage && filter === "archive") filterBy("all");
@@ -96,7 +98,7 @@ export function Dashboard({ account }: { account: Account }) {
     };
   }, []);
 
-  function openTeam(tab: "inbox" | "members") {
+  function openTeam(tab: "inbox" | "members" | "info") {
     setTeam(tab);
     void refresh().catch((e) => setError(message(e)));
   }
@@ -187,7 +189,7 @@ export function Dashboard({ account }: { account: Account }) {
           {space.id && (
             <select
               aria-label="워크스페이스"
-              value={spaceId}
+              value={space.id}
               onChange={(e) => {
                 setSpace(e.target.value);
                 filterBy("all");
@@ -195,12 +197,16 @@ export function Dashboard({ account }: { account: Account }) {
             >
               {me.spaces.map((s) => (
                 <option key={s.id} value={s.id}>
-                  {s.name} · {roles[s.role]}
-                  {s.role !== "OWNER" &&
-                    " · " + s.members.find((m) => m.role === "OWNER")?.username}
+                  {s.name}
                 </option>
               ))}
             </select>
+          )}
+          {space.id && (
+            <button onClick={() => openTeam("info")} aria-haspopup="dialog">
+              <Info size={17} />
+              워크스페이스 정보
+            </button>
           )}
           {space.id && (
             <button aria-label="멤버 관리" onClick={() => openTeam("members")}>
@@ -332,7 +338,62 @@ export function Dashboard({ account }: { account: Account }) {
           )}
         </section>
       </main>
-      {team && (
+      {team === "info" && space.id && (
+        <Modal
+          className="space-info"
+          label="워크스페이스 정보"
+          onDismiss={() => setTeam(null)}
+        >
+          <h2>
+            워크스페이스 정보
+            <button aria-label="닫기" onClick={() => setTeam(null)}>
+              <X size={19} />
+            </button>
+          </h2>
+          <h3>{space.name}</h3>
+          <dl>
+            <dt>소유자</dt>
+            <dd>
+              {space.members.find((m) => m.role === "OWNER")?.username ?? "—"}
+            </dd>
+            <dt>내 역할</dt>
+            <dd>{roles[space.role]}</dd>
+            <dt>멤버</dt>
+            <dd>{space.members.length}명</dd>
+            <dt>보드 · 폴더</dt>
+            <dd>
+              {space.boards.filter((b) => !b.archived).length}개 ·{" "}
+              {space.folders.length}개
+            </dd>
+            <dt>요금제</dt>
+            <dd>
+              {plans[space.plan].name} ·{" "}
+              {space.plan === "starter"
+                ? "무료"
+                : space.annual
+                  ? "연간"
+                  : "월간"}
+            </dd>
+            <dt>편집 시트</dt>
+            <dd>
+              {space.used} / {space.seats}석 사용
+            </dd>
+            <dt>초대 예약</dt>
+            <dd>
+              {space.reserved}석 · 남은 시트{" "}
+              {space.seats - space.used - space.reserved}석
+            </dd>
+          </dl>
+          <div className="row">
+            <a href={"/pricing?space=" + space.id}>요금제 보기</a>
+            <button className="primary" onClick={() => openTeam("members")}>
+              <Users size={16} />
+              {manage ? "멤버 관리" : "멤버 보기"}
+            </button>
+          </div>
+        </Modal>
+      )}
+      {(team === "members" || team === "inbox") && (
         <TeamDialog
           key={space.id + space.role}
           space={space}

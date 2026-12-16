@@ -164,6 +164,14 @@ test("두 계정 화면: 멤버 초대 및 권한 상속, 강등·퇴장 시 열
     await mailbox.click();
     await button(b, "수락").click();
     await mailbox.locator(".inbox-badge").waitFor({ state: "detached" });
+    const picker = b.getByRole("combobox", { name: "워크스페이스" });
+    expect(await picker.locator("option:checked").innerText()).toBe(space.name);
+    await button(b, "워크스페이스 정보").click();
+    const info = b.getByRole("dialog", { name: "워크스페이스 정보" });
+    await info.getByText(owner.username, { exact: true }).waitFor();
+    await info.getByText("편집자", { exact: true }).waitFor();
+    await info.getByText("Team · 월간").waitFor();
+    await b.keyboard.press("Escape");
     await button(b, "팀 기획").click();
     await b.getByText("실시간 연결됨").waitFor();
     expect(await button(b, "원 추가").isEnabled()).toBe(true);
