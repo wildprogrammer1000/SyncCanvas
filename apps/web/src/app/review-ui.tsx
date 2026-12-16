@@ -18,11 +18,58 @@ import {
 } from "lucide-react";
 import { Modal } from "./modal";
 import { labels, type Shape } from "./geometry";
+import { alignment, units, type Align } from "./arrange";
 import type { mountBoard, initial } from "./board";
 import { message } from "./api";
 import "./review.css";
 
 type Engine = ReturnType<typeof mountBoard>;
+const icons = {
+  l: AlignStartVertical,
+  cx: AlignCenterVertical,
+  r: AlignEndVertical,
+  t: AlignStartHorizontal,
+  cy: AlignCenterHorizontal,
+  b: AlignEndHorizontal,
+  x: AlignHorizontalSpaceAround,
+  y: AlignVerticalSpaceAround,
+};
+export function Arrange({ items, engine }: { items: Shape[]; engine: Engine }) {
+  const count = units(items).length;
+  return (
+    <div className="arrange">
+      <div className="row">
+        <button disabled={count < 2} onClick={() => engine.organize("group")}>
+          <Group size={15} />
+          그룹화
+        </button>
+        <button
+          disabled={!items.some((s) => s.group)}
+          onClick={() => engine.organize("ungroup")}
+        >
+          <Ungroup size={15} />
+          그룹 해제
+        </button>
+      </div>
+      <div className="align-grid">
+        {(Object.keys(alignment) as Align[]).map((mode) => {
+          const Icon = icons[mode];
+          return (
+            <button
+              key={mode}
+              aria-label={alignment[mode]}
+              title={alignment[mode]}
+              disabled={count < (mode === "x" || mode === "y" ? 3 : 2)}
+              onClick={() => engine.organize(mode)}
+            >
+              <Icon size={17} />
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 type Panel = typeof initial;
 export function ReviewTools({
   panel,
@@ -103,6 +150,9 @@ export function ReviewTools({
                 "휠": "확대·축소",
                 "Shift + 1": "전체 보기",
                 "Ctrl/⌘ + 0": "100% 배율",
+                "Ctrl/⌘ + G": "그룹화",
+                "Ctrl/⌘ + Shift + G": "그룹 해제",
+                "Alt + 드래그": "스냅 없이 이동",
                 "Ctrl/⌘ + D": "복제",
                 Delete: "삭제",
                 "Ctrl/⌘ + Z": "실행 취소",

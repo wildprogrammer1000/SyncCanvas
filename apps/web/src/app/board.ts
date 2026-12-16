@@ -1,5 +1,13 @@
 import { IndexeddbPersistence } from "y-indexeddb";
 import { prepareShell } from "./offline";
+import {
+  arrange,
+  expand,
+  snap,
+  units,
+  type Align,
+  type Guides,
+} from "./arrange";
 import { boardAssets } from "./assets";
 import { localHistory, matchesReceipt } from "./history";
 import { presence, type Person } from "./presence";
@@ -80,6 +88,7 @@ type Drag = {
   previous: string[];
   handle?: { u: number; v: number };
   preview: Shape[];
+  guides?: Guides;
   shift: boolean;
 };
 export function mountBoard(
@@ -123,16 +132,16 @@ export function mountBoard(
     cache,
   );
   const store = objectStore(doc, (items) => {
-    const ids = new Set(items.map((s) => s.id));
-    if (
-      drag?.base.some((s) => !ids.has(s.id)) &&
-      ["resize", "rotate", "move"].includes(drag.kind)
-    )
-      drag = null;
+    if (drag?.base.length && ["resize", "rotate", "move"].includes(drag.kind)) {
+      const ids = new Set(items.map((s) => s.id));
+      if (drag.base.some((s) => !ids.has(s.id))) drag = null;
+    }
     publish({
       items,
       save: "pending",
-      selected: panel.selected.filter((id) => ids.has(id)),
+      selected: panel.selected.length
+        ? expand(items, panel.selected)
+        : panel.selected,
     });
   });
   const history = localHistory(doc, publish);
@@ -182,6 +191,23 @@ export function mountBoard(
       );
     }
     for (const s of pre.values()) paint(ctx, s, view.zoom, false, false);
+    if (drag?.guides) {
+      const { x, y } = drag.guides;
+      ctx.save();
+      ctx.strokeStyle = "#e6378a";
+      ctx.lineWidth = 1 / view.zoom;
+      ctx.beginPath();
+      if (x !== undefined) {
+        ctx.moveTo(x, -view.y / view.zoom);
+        ctx.lineTo(x, (canvas.clientHeight - view.y) / view.zoom);
+      }
+      if (y !== undefined) {
+        ctx.moveTo(-view.x / view.zoom, y);
+        ctx.lineTo((canvas.clientWidth - view.x) / view.zoom, y);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
     if (draft) {
       ctx.globalAlpha = 0.5;
       paint(ctx, draft, view.zoom, false, false);
@@ -464,6 +490,15 @@ export function mountBoard(
   function pick(p: Point) {
     return panel.items.findLast((s) => hit(s, p, view.zoom));
   }
+  function selection(id: string, shift: boolean) {
+    const hit = expand(panel.items, [id]);
+    const prev = panel.selected;
+    return shift
+      ? prev.includes(id)
+        ? prev.filter((x) => !hit.includes(x))
+        : [...prev, ...hit]
+      : hit;
+  }
   function down(e: PointerEvent) {
     if (
       drag ||
@@ -495,13 +530,10 @@ export function mountBoard(
         kind = handle.u ? "resize" : "rotate";
         base = [one!];
       } else if (item) {
-        const selected = e.shiftKey
-          ? previous.includes(item.id)
-            ? previous.filter((id) => id !== item.id)
-            : [...previous, item.id]
-          : previous.includes(item.id)
+        const selected =
+          !e.shiftKey && previous.includes(item.id)
             ? previous
-            : [item.id];
+            : selection(item.id, e.shiftKey);
         publish({ selected });
         if (!writable() || !selected.includes(item.id)) return;
         kind = "move";
@@ -555,6 +587,17 @@ export function mountBoard(
           x: item.x + dx,
           y: item.y + dy,
         }));
+        g.guides = undefined;
+        if (!e.altKey && distance * view.zoom > 2) {
+          const moving = new Set(panel.selected);
+          const result = snap(
+            g.preview,
+            panel.items.filter((s) => !moving.has(s.id)),
+            view.zoom,
+          );
+          g.preview = result.items;
+          g.guides = result.guides;
+        }
         break;
       case "resize":
         g.preview = [resizeShape(s, end, g.handle!.u, g.handle!.v)];
@@ -605,7 +648,10 @@ export function mountBoard(
         )
         .map((s) => s.id);
       publish({
-        selected: g.shift ? [...new Set([...g.previous, ...hits])] : hits,
+        selected: expand(
+          panel.items,
+          g.shift ? [...g.previous, ...hits] : hits,
+        ),
       });
     } else if (kind !== "pan" && writable()) {
       if (kind === "resize" || kind === "rotate" || kind === "move") {
@@ -618,15 +664,33 @@ export function mountBoard(
     }
     draw();
   }
+  function organize(mode: Align | "group" | "ungroup") {
+    if (!writable() || drag || input) return;
+    const items = chosen();
+    if (!items.length) return;
+    if (mode === "group" || mode === "ungroup") {
+      if (mode === "group" && items.length < 2) return;
+      const group = mode === "group" ? crypto.randomUUID() : "";
+      store.change(
+        items,
+        items.map((s) => ({ ...s, group })),
+      );
+    } else store.change(items, arrange(items, mode));
+    canvas.focus();
+  }
   function action(kind: "delete" | "duplicate" | "raise" | "lower") {
     if (!writable() || drag || input) return;
     const group = chosen();
     if (!group.length) return;
     if (kind === "delete") store.remove(panel.selected);
     else if (kind === "duplicate") {
+      const groups = new Map(
+        units(group).map((items) => [items[0]!.group, crypto.randomUUID()]),
+      );
       const copies = group.map((s, i) => ({
         ...s,
         id: crypto.randomUUID(),
+        group: s.group ? groups.get(s.group)! : "",
         x: s.x + 24,
         y: s.y + 24,
         order: top() + i,
@@ -636,10 +700,15 @@ export function mountBoard(
     } else {
       const items = [...panel.items],
         step = kind === "raise" ? 1 : -1;
-      for (const s of step === 1 ? group.reverse() : group) {
-        const i = items.indexOf(s),
+      const selected = new Set(panel.selected);
+      for (
+        let i = step === 1 ? items.length - 1 : 0;
+        i >= 0 && i < items.length;
+        i -= step
+      ) {
+        const s = items[i]!,
           next = items[i + step];
-        if (next && !panel.selected.includes(next.id)) {
+        if (selected.has(s.id) && next && !selected.has(next.id)) {
           items[i] = next;
           items[i + step] = s;
         }
@@ -696,6 +765,11 @@ export function mountBoard(
       e.preventDefault();
       fitAll();
     }
+    if (mod && e.code === "KeyG") {
+      e.preventDefault();
+      organize(e.shiftKey ? "ungroup" : "group");
+      return;
+    }
     if (mod && e.code === "KeyD") {
       e.preventDefault();
       action("duplicate");
@@ -750,15 +824,9 @@ export function mountBoard(
     zoom,
     select(id: string, shift: boolean) {
       setTool("select");
-      const ids = panel.selected;
-      publish({
-        selected: shift
-          ? ids.includes(id)
-            ? ids.filter((x) => x !== id)
-            : [...ids, id]
-          : [id],
-      });
+      publish({ selected: selection(id, shift) });
     },
+    organize,
     retryImages() {
       publish({ assetError: false });
       assets.retry();
