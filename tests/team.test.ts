@@ -1,0 +1,184 @@
+import { test, expect } from "vitest";
+import { chromium, type Page } from "@playwright/test";
+import type { Account } from "../apps/web/src/app/api";
+
+const base = "http://127.0.0.1:4100";
+async function account() {
+  const username = "team_" + crypto.randomUUID().slice(0, 8);
+  const { token } = await (
+    await fetch(base + "/register", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username, password: crypto.randomUUID() }),
+    })
+  ).json();
+  async function call(
+    path: string,
+    method = "GET",
+    body?: unknown,
+    status = method === "POST" ? 201 : 200,
+  ) {
+    const r = await fetch(base + path, {
+      method,
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer " + token,
+      },
+      body: JSON.stringify(body),
+    });
+    const data = await r.json();
+    expect(r.status, method + " " + path + " " + data.message).toBe(status);
+    return data;
+  }
+  const me = (): Promise<Account> => call("/me");
+  return { username, token, call, me };
+}
+test("시트 예약 경쟁, 초대 취소·거절·수락, 관리자 범위와 삭제 격리", async () => {
+  const owner = await account(),
+    admin = await account(),
+    viewer = await account();
+  const space = (await owner.me()).spaces[0]!,
+    path = "/workspaces/" + space.id,
+    invites = path + "/invitations";
+  await owner.call(path + "/demo-checkout", "POST", {
+    plan: "team",
+    annual: false,
+  });
+  const team = async () => (await owner.me()).spaces[0]!;
+  const invite = (username: string, role: string, status = 201) =>
+    owner.call(invites, "POST", { username, role }, status);
+  const respond = (id: string) => invites + "/" + id + "/respond";
+  const adminInvite = await invite(admin.username, "ADMIN");
+  await viewer.call(respond(adminInvite.id), "POST", { accept: true }, 404);
+  await admin.call(respond(adminInvite.id), "POST", { accept: true });
+  await invite(admin.username, "EDITOR", 409);
+  await admin.call(
+    path + "/members/" + space.members[0]!.id,
+    "DELETE",
+    undefined,
+    403,
+  );
+  await admin.call(path, "DELETE", undefined, 403);
+  await admin.call(
+    invites,
+    "POST",
+    { username: viewer.username, role: "ADMIN" },
+    403,
+  );
+  const candidates = await Promise.all(Array.from({ length: 5 }, account));
+  const results = await Promise.all(
+    candidates.map(({ username }) =>
+      fetch(base + invites, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer " + owner.token,
+        },
+        body: JSON.stringify({ username, role: "EDITOR" }),
+      }),
+    ),
+  );
+  expect(results.map((r) => r.status).sort()).toEqual([
+    201, 201, 201, 409, 409,
+  ]);
+  const full = await team();
+  expect([full.used, full.reserved, full.seats]).toEqual([2, 3, 5]);
+  const guest = await admin.call(invites, "POST", {
+    username: viewer.username,
+    role: "VIEWER",
+  });
+  await viewer.call(respond(guest.id), "POST", { accept: true });
+  const member =
+    path +
+    "/members/" +
+    (await team()).members.find((m) => m.username === viewer.username)!.id;
+  await viewer.call(path + "/boards", "POST", { name: "no" }, 404);
+  await viewer.call(
+    invites,
+    "POST",
+    { username: candidates[0]!.username, role: "VIEWER" },
+    403,
+  );
+  await owner.call(member, "PATCH", { role: "EDITOR" }, 409);
+  const [one, two] = full.invitations;
+  await owner.call(invites + "/" + one!.id, "DELETE");
+  await candidates
+    .find((c) => c.username === one!.username)!
+    .call(respond(one!.id), "POST", { accept: true }, 404);
+  await candidates
+    .find((c) => c.username === two!.username)!
+    .call(respond(two!.id), "POST", { accept: false });
+  expect((await team()).reserved).toBe(1);
+  await admin.call(member, "PATCH", { role: "EDITOR" });
+  const board = await viewer.call(path + "/boards", "POST", {
+    name: "공동 작업",
+  });
+  expect((await admin.call("/boards/" + board.id)).role).toBe("ADMIN");
+  await admin.call(member, "DELETE");
+  expect((await team()).used).toBe(2);
+  await viewer.call("/boards/" + board.id, "GET", undefined, 404);
+  await owner.call(path, "DELETE");
+  await admin.call("/boards/" + board.id, "GET", undefined, 404);
+  expect((await owner.me()).spaces).toHaveLength(0);
+  expect((await admin.me()).spaces.some((s) => s.id === space.id)).toBe(false);
+}, 30000);
+
+test("두 계정 화면: 멤버 초대 및 권한 상속, 강등·퇴장 시 열린 보드 차단", async () => {
+  const [owner, editor] = await Promise.all([account(), account()]);
+  const space = (await owner.me()).spaces[0]!,
+    path = "/workspaces/" + space.id;
+  await owner.call(path + "/demo-checkout", "POST", {
+    plan: "team",
+    annual: false,
+  });
+  const board = await owner.call(path + "/boards", "POST", { name: "팀 기획" });
+  const browser = await chromium.launch({ channel: "chrome" });
+  try {
+    const button = (p: Page, name: string) =>
+      p.getByRole("button", { name, exact: true });
+    async function launch(token: string) {
+      const page = await browser.newPage();
+      page.setDefaultTimeout(9000);
+      await page.addInitScript(
+        (t) => sessionStorage.setItem("sync.session", t),
+        token,
+      );
+      await page.goto("http://127.0.0.1:3100");
+      await button(page, "멤버 관리").waitFor();
+      return page;
+    }
+    const [a, b] = await Promise.all([
+      launch(owner.token),
+      launch(editor.token),
+    ]);
+    await button(a, "멤버 관리").click();
+    await a.getByLabel("사용자 아이디").fill(editor.username);
+    await button(a, "검색").click();
+    await a.getByLabel("초대 역할").selectOption("EDITOR");
+    await button(a, "초대 보내기").click();
+    await button(a, "초대 취소").waitFor();
+    await b.evaluate(() => window.dispatchEvent(new Event("focus")));
+    const mailbox = b.getByRole("button", { name: /받은 초대/ });
+    await mailbox.locator(".inbox-badge").waitFor();
+    expect(await mailbox.innerText()).toBe("1");
+    await mailbox.click();
+    await button(b, "수락").click();
+    await mailbox.locator(".inbox-badge").waitFor({ state: "detached" });
+    await button(b, "팀 기획").click();
+    await b.getByText("실시간 연결됨").waitFor();
+    expect(await button(b, "원 추가").isEnabled()).toBe(true);
+    await button(a, "닫기").click();
+    await button(a, "멤버 관리").click();
+    await a.getByLabel(editor.username + " 역할").selectOption("VIEWER");
+    await b.getByText("보드를 열 수 없습니다").waitFor();
+    await b.goto("http://127.0.0.1:3100/?board=" + board.id);
+    await b.getByText("실시간 연결됨").waitFor();
+    expect(await button(b, "원 추가").isDisabled()).toBe(true);
+    a.once("dialog", (d) => d.accept());
+    await button(a, "제거").click();
+    await b.getByText("보드를 열 수 없습니다").waitFor();
+    await editor.call("/boards/" + board.id, "GET", undefined, 404);
+  } finally {
+    await browser.close();
+  }
+}, 45000);
