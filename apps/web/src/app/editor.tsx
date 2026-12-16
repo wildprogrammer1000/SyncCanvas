@@ -1,4 +1,5 @@
 "use client";
+import { Versions } from "./versions";
 import { Arrange, ReviewTools } from "./review-ui";
 import { Modal } from "./modal";
 import { useEffect, useRef, useState } from "react";
@@ -178,6 +179,7 @@ export function Demo() {
 }
 export function Editor({
   generation = 0,
+  member = false,
   username,
   title,
   token,
@@ -188,6 +190,7 @@ export function Editor({
   logout,
 }: {
   generation?: number;
+  member?: boolean;
   username?: string;
   title?: string;
   token?: string;
@@ -284,6 +287,19 @@ export function Editor({
           >
             <Redo2 size={18} />
           </button>
+          {member && editable && (
+            <Versions
+              id={name}
+              generation={generation}
+              manage={role !== "편집자"}
+              disabled={
+                !online ||
+                panel.syncing ||
+                panel.save === "pending" ||
+                panel.unsent
+              }
+            />
+          )}
         </div>
         <span className="status" role="status">
           <Cloud size={17} />
