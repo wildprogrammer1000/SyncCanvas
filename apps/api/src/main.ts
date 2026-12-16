@@ -7,6 +7,8 @@ import { TeamController, locked } from "./team";
 import {
   Controller,
   Get,
+  Ip,
+  Header,
   Module,
   Post,
   Param,
@@ -68,7 +70,14 @@ class AppController {
     await db.$queryRaw`SELECT 1`;
     return { database: "ok", redis: await redis.ping() };
   }
-  @Get("health/metrics") stats() {
+  @Get("health/metrics")
+  @Header("Cache-Control", "no-store")
+  stats(@Ip() ip: string, @Headers("x-forwarded-for") forwarded?: string) {
+    if (
+      forwarded !== undefined ||
+      !["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(ip)
+    )
+      throw new NotFoundException();
     return metrics();
   }
   @Post("demos") trial() {

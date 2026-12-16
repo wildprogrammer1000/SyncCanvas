@@ -86,3 +86,10 @@ test("만료 뒤 지연된 저장과 용량 초과는 체험 데이터를 만들
     redis.disconnect();
   }
 });
+
+test("프록시를 거친 요청에는 내부 저장 지표를 반환하지 않는다", async () => {
+  const res = await fetch("http://127.0.0.1:4100/health/metrics", {
+    headers: { "X-Forwarded-For": "127.0.0.1" },
+  });
+  expect(res.status).toBe(404);
+});

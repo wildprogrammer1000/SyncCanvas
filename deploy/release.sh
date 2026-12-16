@@ -22,7 +22,7 @@ compose exec -T db pg_restore --list < "$backup.tmp" > /dev/null
 mv "$backup.tmp" "$backup"
 compose run --rm --no-deps api ./node_modules/.bin/prisma migrate deploy
 smoke() {
-  curl --max-time 10 -fsS http://127.0.0.1:14100/health/metrics >/dev/null &&
+  compose exec -T api node -e "fetch('http://127.0.0.1:4100/health/metrics',{signal:AbortSignal.timeout(5000)}).then(async r=>{if(!r.ok)process.exit(1);console.log(await r.text())})" >/dev/null &&
     curl --max-time 10 -fsS http://127.0.0.1:13100/ >/dev/null
 }
 source ./rollout.sh
