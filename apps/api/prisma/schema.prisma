@@ -1,0 +1,120 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  OWNER
+  ADMIN
+  EDITOR
+  VIEWER
+}
+
+model User {
+  id          String            @id @default(cuid())
+  username    String            @unique
+  password    String
+  memberships Membership[]
+  sessions    Session[]
+  grants      BoardGrant[]
+  received    WorkspaceInvite[] @relation("recipient")
+  sent        WorkspaceInvite[] @relation("sender")
+}
+
+model Session {
+  hash      String   @id
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+}
+
+model Workspace {
+  plan        String            @default("starter")
+  annual      Boolean           @default(false)
+  seats       Int               @default(1)
+  deletedAt   DateTime?
+  invitations WorkspaceInvite[]
+  id          String            @id @default(cuid())
+  name        String
+  members     Membership[]
+  folders     Folder[]
+  boards      Board[]
+}
+
+model Membership {
+  userId      String
+  workspaceId String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  role        Role
+
+  @@id([userId, workspaceId])
+}
+
+model Folder {
+  id          String    @id @default(cuid())
+  name        String
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id])
+  boards      Board[]
+
+  @@unique([id, workspaceId])
+}
+
+model Board {
+  id          String       @id @default(cuid())
+  name        String       @default("데모 보드")
+  workspaceId String?
+  workspace   Workspace?   @relation(fields: [workspaceId], references: [id])
+  folderId    String?
+  folder      Folder?      @relation(fields: [folderId, workspaceId], references: [id, workspaceId], onDelete: Restrict, onUpdate: NoAction)
+  archived    Boolean      @default(false)
+  state       Bytes
+  updatedAt   DateTime     @updatedAt
+  invites     Invite[]
+  grants      BoardGrant[]
+}
+
+model Invite {
+  id        String       @id @default(cuid())
+  hash      String       @unique
+  boardId   String
+  board     Board        @relation(fields: [boardId], references: [id])
+  role      Role
+  expiresAt DateTime
+  revokedAt DateTime?
+  grants    BoardGrant[]
+
+  @@unique([id, boardId])
+}
+
+model BoardGrant {
+  userId   String
+  user     User   @relation(fields: [userId], references: [id])
+  boardId  String
+  board    Board  @relation(fields: [boardId], references: [id])
+  inviteId String
+  invite   Invite @relation(fields: [inviteId, boardId], references: [id, boardId])
+
+  @@id([userId, inviteId])
+  @@index([boardId, userId])
+}
+
+model WorkspaceInvite {
+  id          String    @id @default(cuid())
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  recipientId String
+  recipient   User      @relation("recipient", fields: [recipientId], references: [id], onDelete: Cascade)
+  senderId    String
+  sender      User      @relation("sender", fields: [senderId], references: [id], onDelete: Cascade)
+  role        Role
+  createdAt   DateTime  @default(now())
+
+  @@unique([workspaceId, recipientId])
+  @@index([recipientId])
+}
