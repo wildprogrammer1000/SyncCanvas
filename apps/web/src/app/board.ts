@@ -22,7 +22,6 @@ import {
   type View,
   fit,
   handles,
-  hit,
   origin,
   turn,
   resizeShape,
@@ -31,6 +30,7 @@ import {
   zoomAt,
 } from "./geometry";
 import { font, marquee, paint, prepare } from "./drawing";
+import { drawScene, viewport, pickShape } from "./scene";
 import { objectStore } from "./objects";
 export type Tool = "select" | "pan" | Exclude<Kind, "image">;
 export const colors = [
@@ -181,21 +181,21 @@ export function mountBoard(
             : panel.tool === "text"
               ? "text"
               : "crosshair";
-    const pre = new Map(drag?.preview.map((s) => [s.id, s]));
     const selected = new Set(panel.selected);
-    for (const item of panel.items) {
-      const s = pre.get(item.id) ?? item;
-      pre.delete(item.id);
-      paint(
-        ctx,
-        s,
-        view.zoom,
-        selected.has(s.id),
-        writable() && selected.size === 1,
-        s.type === "image" ? assets.get(s.asset) : undefined,
-      );
-    }
-    for (const s of pre.values()) paint(ctx, s, view.zoom, false, false);
+    drawScene(
+      ctx,
+      panel.items,
+      view,
+      selected,
+      writable() && selected.size === 1,
+      drag?.preview,
+      assets.get,
+      viewport(
+        view,
+        canvas.width / devicePixelRatio,
+        canvas.height / devicePixelRatio,
+      ),
+    );
     if (drag?.guides) {
       const { x, y } = drag.guides;
       ctx.save();
@@ -494,7 +494,7 @@ export function mountBoard(
     el.select();
   }
   function pick(p: Point) {
-    return panel.items.findLast((s) => hit(s, p, view.zoom));
+    return pickShape(panel.items, p, view.zoom);
   }
   function selection(id: string, shift: boolean) {
     const hit = expand(panel.items, [id]);

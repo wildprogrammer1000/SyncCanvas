@@ -1,0 +1,240 @@
+{
+  "chrome": "159.0.8154.107",
+  "cpu": "Apple M1 Pro",
+  "os": "darwin 27.4.0",
+  "viewport": [
+    1000,
+    600,
+    1
+  ],
+  "columns": [
+    "elapsed",
+    "interval",
+    "inputToDraw",
+    "pick",
+    "painted",
+    "pickedOrder"
+  ],
+  "runs": [
+    {
+      "label": "1000-full-1",
+      "ms": 30003,
+      "frames": 1800,
+      "pixelComparisons": 5,
+      "picks": 500,
+      "paintedMedian": 1000,
+      "frame": 18.1,
+      "input": 1.8,
+      "pick": 0.1
+    },
+    {
+      "label": "1000-culled-1",
+      "ms": 30000,
+      "frames": 1800,
+      "pixelComparisons": 5,
+      "picks": 500,
+      "paintedMedian": 520,
+      "frame": 17.7,
+      "input": 2,
+      "pick": 0.1
+    },
+    {
+      "label": "10000-full-1",
+      "ms": 30008,
+      "frames": 1800,
+      "pixelComparisons": 5,
+      "picks": 500,
+      "paintedMedian": 10000,
+      "frame": 17.4,
+      "input": 4.4,
+      "pick": 0.4
+    },
+    {
+      "label": "10000-culled-1",
+      "ms": 30005,
+      "frames": 1800,
+      "pixelComparisons": 5,
+      "picks": 500,
+      "paintedMedian": 523,
+      "frame": 18,
+      "input": 1.8,
+      "pick": 0.7
+    },
+    {
+      "label": "1000-culled-2",
+      "ms": 30016,
+      "frames": 1800,
+      "pixelComparisons": 5,
+      "picks": 500,
+      "paintedMedian": 520,
+      "frame": 18.1,
+      "input": 1.3,
+      "pick": 0.1
+    },
+    {
+      "label": "1000-full-2",
+      "ms": 30007,
+      "frames": 1800,
+      "pixelComparisons": 5,
+      "picks": 500,
+      "paintedMedian": 1000,
+      "frame": 18.2,
+      "input": 2.6,
+      "pick": 0.1
+    },
+    {
+      "label": "10000-culled-2",
+      "ms": 30009,
+      "frames": 1800,
+      "pixelComparisons": 5,
+      "picks": 500,
+      "paintedMedian": 523,
+      "frame": 17.3,
+      "input": 1.4,
+      "pick": 0.6
+    },
+    {
+      "label": "10000-full-2",
+      "ms": 30004,
+      "frames": 1800,
+      "pixelComparisons": 5,
+      "picks": 500,
+      "paintedMedian": 10000,
+      "frame": 16.8,
+      "input": 4.2,
+      "pick": 0.4
+    },
+    {
+      "label": "1000-full-3",
+      "ms": 30005,
+      "frames": 1800,
+      "pixelComparisons": 5,
+      "picks": 500,
+      "paintedMedian": 1000,
+      "frame": 17.5,
+      "input": 2.2,
+      "pick": 0.2
+    },
+    {
+      "label": "1000-culled-3",
+      "ms": 30003,
+      "frames": 1800,
+      "pixelComparisons": 5,
+      "picks": 500,
+      "paintedMedian": 520,
+      "frame": 17.5,
+      "input": 0.9,
+      "pick": 0.1
+    },
+    {
+      "label": "10000-full-3",
+      "ms": 30011,
+      "frames": 1800,
+      "pixelComparisons": 5,
+      "picks": 500,
+      "paintedMedian": 10000,
+      "frame": 17,
+      "input": 4,
+      "pick": 0.4
+    },
+    {
+      "label": "10000-culled-3",
+      "ms": 30012,
+      "frames": 1800,
+      "pixelComparisons": 5,
+      "picks": 500,
+      "paintedMedian": 523,
+      "frame": 17.7,
+      "input": 1.3,
+      "pick": 0.5
+    },
+    {
+      "label": "1000-culled-4",
+      "ms": 30009,
+      "frames": 1800,
+      "pixelComparisons": 5,
+      "picks": 500,
+      "paintedMedian": 520,
+      "frame": 20.1,
+      "input": 1,
+      "pick": 0.1
+    },
+    {
+      "label": "1000-full-4",
+      "ms": 30014,
+      "frames": 1800,
+      "pixelComparisons": 5,
+      "picks": 500,
+      "paintedMedian": 1000,
+      "frame": 17.4,
+      "input": 0.7,
+      "pick": 0.1
+    },
+    {
+      "label": "10000-culled-4",
+      "ms": 30000,
+      "frames": 1800,
+      "pixelComparisons": 5,
+      "picks": 500,
+      "paintedMedian": 523,
+      "frame": 17.3,
+      "input": 0.6,
+      "pick": 0.3
+    },
+    {
+      "label": "10000-full-4",
+      "ms": 30012,
+      "frames": 1800,
+      "pixelComparisons": 5,
+      "picks": 500,
+      "paintedMedian": 10000,
+      "frame": 17.5,
+      "input": 4.1,
+      "pick": 0.4
+    },
+    {
+      "label": "1000-full-5",
+      "ms": 30016,
+      "frames": 1797,
+      "pixelComparisons": 5,
+      "picks": 500,
+      "paintedMedian": 1000,
+      "frame": 17.5,
+      "input": 0.6,
+      "pick": 0.1
+    },
+    {
+      "label": "1000-culled-5",
+      "ms": 30000,
+      "frames": 1800,
+      "pixelComparisons": 5,
+      "picks": 500,
+      "paintedMedian": 520,
+      "frame": 17.5,
+      "input": 0.4,
+      "pick": 0.1
+    },
+    {
+      "label": "10000-full-5",
+      "ms": 30015,
+      "frames": 1801,
+      "pixelComparisons": 5,
+      "picks": 500,
+      "paintedMedian": 10000,
+      "frame": 17.5,
+      "input": 4.1,
+      "pick": 0.4
+    },
+    {
+      "label": "10000-culled-5",
+      "ms": 30005,
+      "frames": 1800,
+      "pixelComparisons": 5,
+      "picks": 500,
+      "paintedMedian": 523,
+      "frame": 17.7,
+      "input": 2.7,
+      "pick": 1.2
+    }
+  ]
+}
