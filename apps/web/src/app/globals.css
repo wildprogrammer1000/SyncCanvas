@@ -1041,3 +1041,14 @@ header > b {
 .type-panel button {
   white-space: normal;
 }
+.type-panel textarea,
+.type-panel input[type="url"] {
+  width: 100%;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  resize: vertical;
+}
+.type-panel small {
+  overflow-wrap: anywhere;
+}

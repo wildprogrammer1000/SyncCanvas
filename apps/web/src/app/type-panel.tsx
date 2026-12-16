@@ -126,6 +126,7 @@ export function TypePanel({
   return (
     <section className="type-panel">
       <strong>타이포그래피</strong>
+      {items.length === 1 && <RangePanel key={s.text} s={s} engine={engine} />}
       <label>
         폰트
         <select
@@ -318,5 +319,133 @@ export function TypePanel({
         <small>0은 제한 없음 · 생략한 원문은 유지됩니다.</small>
       </details>
     </section>
+  );
+}
+
+function RangePanel({ s, engine }: { s: Shape; engine: Engine }) {
+  const [[start, end], setRange] = useState([0, 0] as const as readonly [
+    number,
+    number,
+  ]);
+  const [url, setUrl] = useState("");
+  const apply = (patch: Typography) => engine.formatRange(s, start, end, patch);
+  const valid = /^https?:\/\/[^\s]+$/i.test(url);
+  return (
+    <details>
+      <summary>부분 서식</summary>
+      <textarea
+        readOnly
+        aria-label="서식 범위"
+        value={s.text}
+        onSelect={(e) =>
+          setRange([
+            e.currentTarget.selectionStart,
+            e.currentTarget.selectionEnd,
+          ])
+        }
+      />
+      {start === end ? (
+        <small>위 문장에서 꾸밀 부분을 드래그하세요.</small>
+      ) : (
+        <>
+          <small>선택: {s.text.slice(start, end)}</small>
+          <label>
+            부분 서체
+            <select value="" onChange={(e) => apply({ font: e.target.value })}>
+              <option disabled value="">
+                선택
+              </option>
+              {ids.map((id) => (
+                <option key={id} value={id}>
+                  {fonts[id][0]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            부분 크기
+            <input
+              type="number"
+              min={1}
+              max={1024}
+              onBlur={(e) => {
+                if (e.target.value && e.target.validity.valid)
+                  apply({ size: e.target.valueAsNumber });
+              }}
+            />
+          </label>
+          <label>
+            부분 굵기
+            <select
+              value=""
+              onChange={(e) => apply({ weight: +e.target.value })}
+            >
+              <option value="" disabled>
+                선택
+              </option>
+              {[300, 400, 500, 600, 700].map((w) => (
+                <option key={w}>{w}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            부분 색상
+            <input
+              type="color"
+              defaultValue={s.color}
+              onChange={(e) => apply({ color: e.target.value })}
+            />
+          </label>
+          <label>
+            부분 장식
+            <select
+              value=""
+              onChange={(e) =>
+                apply({
+                  decoration: e.target.value as Typography["decoration"],
+                })
+              }
+            >
+              <option disabled value="">
+                선택
+              </option>
+              <option value="underline">밑줄</option>
+              <option value="line-through">취소선</option>
+              <option value="none">없음</option>
+            </select>
+          </label>
+          <input
+            aria-label="링크 주소"
+            type="url"
+            placeholder="https://"
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+          />
+          <button disabled={!valid} onClick={() => apply({ link: url })}>
+            링크 연결
+          </button>
+          <button onClick={() => apply({ link: "" })}>링크 해제</button>
+          <button
+            onClick={() =>
+              apply(
+                Object.fromEntries(
+                  [
+                    "font",
+                    "size",
+                    "weight",
+                    "color",
+                    "decoration",
+                    "italic",
+                    "link",
+                  ].map((k) => [k, null]),
+                ),
+              )
+            }
+          >
+            부분 서식 지우기
+          </button>
+        </>
+      )}
+    </details>
   );
 }
