@@ -1,0 +1,32 @@
+name: SyncCanvas
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.23.5
+      - uses: pnpm/action-setup@v4
+      - run: |
+          cp apps/api/.env.example apps/api/.env
+          pnpm install --frozen-lockfile
+          pnpm infra:up
+          pnpm db:generate
+          pnpm db:migrate
+      - run: pnpm typecheck
+      - run: pnpm build
+      - name: Chrome integration and conflict contracts
+        run: |
+          pnpm --filter api start > api.log 2>&1 &
+          pnpm --filter web start > web.log 2>&1 &
+          trap 'cat api.log web.log' ERR
+          curl --retry 20 --retry-delay 1 --retry-connrefused -fsS http://127.0.0.1:4100/health
+          curl --retry 20 --retry-delay 1 --retry-connrefused -fsS http://127.0.0.1:3100/ -o /dev/null
+          pnpm test
+      - if: always()
+        run: docker compose down
