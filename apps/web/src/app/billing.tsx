@@ -159,11 +159,14 @@ export function WorkspaceChoice({
       >
         {account.spaces.map((s) => (
           <option key={s.id} value={s.id}>
-            {s.name} · {plans[s.plan].name}
-            {s.role !== "OWNER" ? " (조회 전용)" : ""}
+            {s.name}
           </option>
         ))}
       </select>
+      <p>
+        소유자 {space.members.find((m) => m.role === "OWNER")?.username} · 현재
+        요금제 {plans[space.plan].name}
+      </p>
       {space.role !== "OWNER" && <p>소유자만 요금제를 변경할 수 있습니다.</p>}
     </div>
   );
@@ -179,9 +182,11 @@ export function DemoNotice() {
   );
 }
 export function Cycle({
+  disabled = false,
   annual,
   change,
 }: {
+  disabled?: boolean;
   annual: boolean;
   change: (value: boolean) => void;
 }) {
@@ -189,12 +194,18 @@ export function Cycle({
     <div className="cycle" role="group" aria-label="결제 주기">
       <button
         type="button"
+        disabled={disabled}
         aria-pressed={!annual}
         onClick={() => change(false)}
       >
         월간
       </button>
-      <button type="button" aria-pressed={annual} onClick={() => change(true)}>
+      <button
+        type="button"
+        disabled={disabled}
+        aria-pressed={annual}
+        onClick={() => change(true)}
+      >
         연간 <em>20% 할인</em>
       </button>
     </div>
@@ -234,9 +245,11 @@ export function PlanArt({ plan }: { plan: Plan }) {
   );
 }
 export function TeamSeats({
+  disabled = false,
   seats,
   change,
 }: {
+  disabled?: boolean;
   seats: number;
   change: (n: number) => void;
 }) {
@@ -250,13 +263,14 @@ export function TeamSeats({
           <button
             type="button"
             aria-label="시트 빼기"
-            disabled={seats <= base}
+            disabled={disabled || seats <= base}
             onClick={() => change(seats - 1)}
           >
             −
           </button>
           <input
             type="number"
+            disabled={disabled}
             aria-label="Team 편집 시트 수"
             value={draft ?? seats}
             min={base}
@@ -277,7 +291,7 @@ export function TeamSeats({
           <button
             type="button"
             aria-label="시트 추가"
-            disabled={seats >= maxSeats}
+            disabled={disabled || seats >= maxSeats}
             onClick={() => change(seats + 1)}
           >
             +
