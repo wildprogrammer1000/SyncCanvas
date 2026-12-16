@@ -1,0 +1,121 @@
+import { bounds, type Shape } from "./geometry";
+import { paint, font } from "./drawing";
+const ns = "http://www.w3.org/2000/svg";
+function node(tag: string, attrs: Record<string, number | string>) {
+  const el = document.createElementNS(ns, tag);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
+  return el;
+}
+export async function output(
+  items: Shape[],
+  images: Map<string, HTMLImageElement>,
+  format: "PNG" | "SVG",
+) {
+  if (!items.length) throw Error("내보낼 객체가 없습니다.");
+  const { l, r, t, b } = bounds(items),
+    pad = 16,
+    x = Math.floor(l) - pad,
+    y = Math.floor(t) - pad,
+    width = Math.ceil(r) - x + pad,
+    height = Math.ceil(b) - y + pad;
+  if (!Number.isFinite(width + height)) throw Error("영역 크기를 확인하세요.");
+  const canvas = document.createElement("canvas"),
+    ctx = canvas.getContext("2d")!;
+  if (format === "PNG") {
+    if (width > 16384 || height > 16384 || width * height > 32000000)
+      throw Error(
+        "PNG 크기 한도를 초과했습니다. 더 작은 영역이나 SVG를 선택하세요.",
+      );
+    canvas.width = width;
+    canvas.height = height;
+    ctx.fillStyle = "white";
+    ctx.fillRect(0, 0, width, height);
+    ctx.translate(-x, -y);
+    for (const s of items)
+      paint(ctx, s, 1, false, false, images.get(s.asset ?? ""));
+    return new Promise<Blob>((resolve, reject) =>
+      canvas.toBlob((blob) =>
+        blob ? resolve(blob) : reject(Error("PNG 생성 실패")),
+      ),
+    );
+  }
+  const svg = node("svg", {
+    width,
+    height,
+    viewBox: [x, y, width, height].join(" "),
+  });
+  svg.append(node("rect", { x, y, width, height, fill: "white" }));
+  for (const s of items) {
+    const group = node("g", {
+      transform:
+        "translate(" +
+        s.x +
+        " " +
+        s.y +
+        ") rotate(" +
+        (s.angle * 180) / Math.PI +
+        ")",
+    });
+    const rect = { x: -s.w / 2, y: -s.h / 2, width: s.w, height: s.h };
+    const fill = /^#[0-9a-f]{6}$/i.test(s.color) ? s.color : "#24243c";
+    switch (s.type) {
+      case "rect":
+        group.append(node("rect", { ...rect, fill }));
+        break;
+      case "circle":
+        group.append(node("ellipse", { rx: s.w / 2, ry: s.h / 2, fill }));
+        break;
+      case "line":
+        group.append(
+          node("line", {
+            x1: rect.x,
+            x2: s.w / 2,
+            stroke: fill,
+            "stroke-width": 3,
+            "stroke-linecap": "round",
+          }),
+        );
+        break;
+      case "image":
+        group.append(
+          node("image", {
+            ...rect,
+            preserveAspectRatio: "none",
+            href: images.get(s.asset!)!.src,
+          }),
+        );
+        break;
+      case "text": {
+        const lines = s.text.split("\n"),
+          lh = s.h / lines.length;
+        ctx.font = lh * 0.76 + "px " + font;
+        // SVG's central baseline differs from Canvas "middle" for Korean fonts.
+        ctx.textBaseline = "alphabetic";
+        const alphabetic = ctx.measureText("가A").actualBoundingBoxAscent;
+        ctx.textBaseline = "middle";
+        const dy = alphabetic - ctx.measureText("가A").actualBoundingBoxAscent;
+        lines.forEach((line, i) => {
+          const el = node("text", {
+            x: rect.x,
+            y: rect.y + (i + 0.5) * lh,
+            fill,
+            "font-size": lh * 0.76,
+            "font-family": font,
+            dy,
+            style: "white-space:pre",
+          });
+          if (ctx.measureText(line).width > s.w) {
+            el.setAttribute("textLength", String(s.w));
+            el.setAttribute("lengthAdjust", "spacingAndGlyphs");
+          }
+          el.textContent = line;
+          group.append(el);
+        });
+      }
+    }
+    svg.append(group);
+  }
+  return new Blob([new XMLSerializer().serializeToString(svg)], {
+    type: "image/svg+xml;charset=utf-8",
+  });
+}

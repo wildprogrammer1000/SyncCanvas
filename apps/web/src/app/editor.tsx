@@ -1,6 +1,10 @@
 "use client";
+import { LayerList } from "./layers";
+import { request, message } from "./api";
+import { Versions } from "./versions";
+import { Arrange, ReviewTools } from "./review-ui";
 import { Modal } from "./modal";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import {
   Undo2,
   Redo2,
@@ -93,20 +97,47 @@ export function Diagram() {
   );
 }
 export function Demo() {
+  const [busy, setBusy] = useState(false),
+    [error, setError] = useState("");
+  const expired = useCallback(() => {
+    history.replaceState(null, "", "/?demo=1");
+    setBoard("");
+    setError(
+      "체험 기간이 끝났거나 보드를 열 수 없습니다. 새 데모 보드를 시작하세요.",
+    );
+  }, []);
   const [role, setRole] = useState<Role | null>(null),
     [board, setBoard] = useState("");
   useEffect(() => {
     function route() {
       const id = new URLSearchParams(location.search).get("board") || "";
-      setBoard(/^(demo|test-[a-z0-9-]{1,64})$/.test(id) ? id : "");
+      const room = location.hash.match(/^#room=(demo-[\w-]{43})$/)?.[1];
+      setBoard(room ?? (/^test-[a-z0-9-]{1,64}$/.test(id) ? id : ""));
+      setError("");
     }
     route();
     window.addEventListener("popstate", route);
-    return () => window.removeEventListener("popstate", route);
+    window.addEventListener("hashchange", route);
+    return () => {
+      window.removeEventListener("popstate", route);
+      window.removeEventListener("hashchange", route);
+    };
   }, []);
   function navigate(id: string) {
-    history.pushState(null, "", id ? "/?board=" + id : "/?demo=1");
+    history.pushState(null, "", "/?demo=1" + (id ? "#room=" + id : ""));
     setBoard(id);
+  }
+  async function create() {
+    setBusy(true);
+    setError("");
+    try {
+      const { id } = await request<{ id: string }>("/demos", "POST");
+      navigate(id);
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
   }
   if (!role)
     return (
@@ -119,9 +150,11 @@ export function Demo() {
             </a>
             <h1>{board ? "공유 보드 열기" : "데모 로그인"}</h1>
             <p>
-              체험할 역할을 선택하세요. 실제 계정 인증 없이
+              체험할 역할을 선택하세요. 계정 없이 시작하며
               <br />
-              같은 보드에 참여할 수 있어요.
+              {board
+                ? "이 링크를 받은 사람과 함께 작업합니다."
+                : "각 방문자에게 새 보드가 제공됩니다."}
             </p>
             {Object.entries(roles).map(([name, Icon]) => (
               <button
@@ -154,7 +187,12 @@ export function Demo() {
           <h1>
             <LayoutGrid /> 내 보드
           </h1>
-          <button className="card" onClick={() => navigate("demo")}>
+          <p>
+            체험 보드는 생성 2시간 후 자동 삭제됩니다. 공유 링크가 있는 사람은
+            편집할 수 있으니 민감한 정보는 입력하지 마세요.
+          </p>
+          {error && <p role="alert">{error}</p>}
+          <button className="card" disabled={busy} onClick={create}>
             <div className="dots">
               <Diagram />
             </div>
@@ -168,6 +206,10 @@ export function Demo() {
   return (
     <Editor
       key={board}
+      title={
+        board.startsWith("demo-") ? "체험 보드 · 2시간 후 만료" : undefined
+      }
+      denied={expired}
       name={board}
       role={role}
       leave={() => navigate("")}
@@ -176,9 +218,10 @@ export function Demo() {
   );
 }
 export function Editor({
+  generation = 0,
+  member = false,
   username,
   title,
-  viewerOnlySharing,
   token,
   denied,
   name,
@@ -186,11 +229,12 @@ export function Editor({
   leave,
   logout,
 }: {
+  generation?: number;
+  member?: boolean;
   username?: string;
   title?: string;
-  viewerOnlySharing?: boolean;
   token?: string;
-  denied?: () => void;
+  denied?: (changed?: boolean) => void;
   name: string;
   role: Role;
   leave: () => void;
@@ -214,12 +258,13 @@ export function Editor({
       token,
       denied,
       username,
+      generation,
     );
     engine.current = board;
     return () => board.destroy();
-  }, [name, editable, token, denied, username]);
+  }, [name, editable, token, denied, username, generation]);
   useEffect(() => {
-    if (!panel.failed) return;
+    if (!panel.failed && !panel.localWriting) return;
     function warn(e: BeforeUnloadEvent) {
       e.preventDefault();
       e.returnValue = true;
@@ -234,15 +279,18 @@ export function Editor({
       window.removeEventListener("popstate", keepDraft, true);
       window.removeEventListener("beforeunload", warn);
     };
-  }, [panel.failed]);
+  }, [panel.failed, panel.localWriting]);
   function choose(t: Tool) {
     engine.current?.setTool(t);
   }
   const online = panel.status === "online",
     loading = panel.status === "loading",
     items = panel.items;
-  const item = items.find((s) => s.id === panel.selected[0]);
-  const canChange = editable && online && !panel.failed;
+  const selectedIds = new Set(panel.selected);
+  const item = panel.selected.length
+    ? items.find((s) => s.id === panel.selected[0])
+    : undefined;
+  const canChange = editable && (online || panel.local) && !panel.failed;
   const percent = Math.round(panel.zoom * 100);
   const actions = {
     duplicate: ["복제", Copy],
@@ -251,9 +299,13 @@ export function Editor({
     lower: ["뒤로", ArrowDown],
   } as const;
   return (
-    <main className="workspace">
+    <main className={editable ? "workspace" : "workspace viewing"}>
       <header>
-        <button aria-label="보드 목록" disabled={panel.failed} onClick={leave}>
+        <button
+          aria-label="보드 목록"
+          disabled={panel.failed || panel.localWriting}
+          onClick={leave}
+        >
           <ChevronLeft size={18} />
           <Brand />
         </button>
@@ -275,8 +327,26 @@ export function Editor({
           >
             <Redo2 size={18} />
           </button>
+          {member && editable && (
+            <Versions
+              id={name}
+              generation={generation}
+              manage={role !== "편집자"}
+              disabled={
+                !online ||
+                panel.syncing ||
+                panel.save === "pending" ||
+                panel.unsent
+              }
+            />
+          )}
         </div>
-        <span className="status" role="status">
+        <span
+          className="status"
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+        >
           <Cloud size={17} />
           {panel.failed
             ? "저장 실패"
@@ -286,7 +356,9 @@ export function Editor({
                 : "실시간 연결됨"
               : loading
                 ? "연결 중…"
-                : "연결 끊김"}
+                : panel.local
+                  ? "오프라인"
+                  : "연결 끊김"}
           {online &&
             !panel.failed &&
             !panel.syncing &&
@@ -344,9 +416,51 @@ export function Editor({
       <section className="stage dots">
         <canvas
           aria-label="공동 편집 캔버스"
+          aria-describedby="canvas-keys"
+          aria-keyshortcuts="L"
+          onKeyDown={(e) => {
+            if (
+              e.code === "KeyL" &&
+              !e.ctrlKey &&
+              !e.metaKey &&
+              !e.altKey &&
+              !e.nativeEvent.isComposing
+            ) {
+              e.preventDefault();
+              e.currentTarget
+                .closest("main")
+                ?.querySelector<HTMLButtonElement>(
+                  '.layers button[tabindex="0"]',
+                )
+                ?.focus();
+            }
+          }}
           tabIndex={0}
           className="dots"
           ref={canvas}
+        />
+        <span id="canvas-keys" className="a11y-only">
+          L 키로 레이어 목록에 이동합니다.{" "}
+          {editable
+            ? "선택한 객체는 방향키로 1, Shift와 함께 10만큼 이동하고 Delete로 삭제합니다."
+            : "열람 전용입니다."}
+        </span>
+        <span className="a11y-only" aria-live="polite" aria-atomic="true">
+          {item
+            ? panel.selected.length > 1
+              ? "객체 " + panel.selected.length + "개를 선택했습니다."
+              : (item.type === "text" ? item.text : labels[item.type]) +
+                " 선택, X " +
+                Math.round(item.x) +
+                ", Y " +
+                Math.round(item.y)
+            : "선택 없음"}
+        </span>
+        <ReviewTools
+          panel={panel}
+          engine={engine.current}
+          write={canChange}
+          editable={editable && !name.startsWith("demo-")}
         />
         <nav aria-label="캔버스 도구">
           {(Object.keys(tools) as Tool[]).map((t) => {
@@ -372,16 +486,31 @@ export function Editor({
             <Scan size={20} />
           </button>
         </nav>
+        {panel.localError && online && (
+          <div className="notice" role="alert">
+            오프라인 저장소를 확인하세요.
+          </div>
+        )}
         {!online ? (
-          <div className="notice">
-            {loading ? "보드를 불러오는 중…" : "연결이 끊겨 편집을 멈췄습니다."}
+          <div className="notice" aria-live="polite" aria-atomic="true">
+            {panel.local
+              ? panel.localWriting
+                ? "기기에 저장 중…"
+                : panel.unsent
+                  ? "미전송 변경 있음 · 연결되면 동기화합니다."
+                  : "오프라인 편집 가능"
+              : loading
+                ? "보드를 불러오는 중…"
+                : "연결이 끊겨 편집을 멈췄습니다."}
             <button onClick={() => engine.current?.reconnect()}>
               다시 연결
             </button>
           </div>
         ) : panel.save === "error" && !panel.failed ? (
           <div className="notice" role="alert">
-            DB 저장 실패 · 창을 닫지 마세요.
+            {name.startsWith("demo-")
+              ? "임시 저장 실패 · 객체 수를 줄이고 다시 시도하세요."
+              : "DB 저장 실패 · 창을 닫지 마세요."}
             {editable && (
               <button onClick={() => engine.current?.retrySave()}>
                 다시 저장
@@ -393,6 +522,13 @@ export function Editor({
             저장 실패 체험 · 반투명 원은 이 탭에만 있어요.
             <button onClick={() => engine.current?.retry()}>재시도</button>
             <button onClick={() => engine.current?.discard()}>버리기</button>
+          </div>
+        ) : panel.assetError ? (
+          <div className="notice" role="alert">
+            이미지 로드 실패
+            <button onClick={() => engine.current?.retryImages()}>
+              다시 불러오기
+            </button>
           </div>
         ) : panel.simulate ? (
           <div className="notice">다음 원 추가 시 저장 실패를 체험합니다.</div>
@@ -408,28 +544,6 @@ export function Editor({
             </div>
           )
         )}
-        <dl className="key-guide" aria-label="캔버스 조작 안내">
-          <dt>
-            <kbd>Shift</kbd>
-          </dt>
-          <dd>다중 선택</dd>
-          <dt>
-            <kbd>Wheel</kbd>
-          </dt>
-          <dd>확대·축소</dd>
-          <dt>
-            <kbd>Esc</kbd>
-          </dt>
-          <dd>
-            {tool === "text"
-              ? "텍스트 입력 취소"
-              : tool === "pan"
-                ? "화면 이동 취소"
-                : tool === "select"
-                  ? "드래그 취소 · 선택 해제"
-                  : "도형 그리기 취소"}
-          </dd>
-        </dl>
         <div className="zoom">
           <button
             title="축소"
@@ -486,22 +600,30 @@ export function Editor({
               )}
               {canChange && (
                 <>
-                  <div className="swatches">
-                    {colors.map((color, i) => (
-                      <button
-                        key={color}
-                        title={
-                          ["보라", "주황", "초록", "파랑", "분홍", "먹색"][i]
-                        }
-                        aria-label={
-                          ["보라", "주황", "초록", "파랑", "분홍", "먹색"][i]
-                        }
-                        aria-pressed={item.color === color}
-                        style={{ background: color }}
-                        onClick={() => engine.current?.color(color)}
-                      />
-                    ))}
-                  </div>
+                  {panel.selected.length > 1 && engine.current && (
+                    <Arrange
+                      engine={engine.current}
+                      items={items.filter((s) => selectedIds.has(s.id))}
+                    />
+                  )}
+                  {item.type !== "image" && (
+                    <div className="swatches">
+                      {colors.map((color, i) => (
+                        <button
+                          key={color}
+                          title={
+                            ["보라", "주황", "초록", "파랑", "분홍", "먹색"][i]
+                          }
+                          aria-label={
+                            ["보라", "주황", "초록", "파랑", "분홍", "먹색"][i]
+                          }
+                          aria-pressed={item.color === color}
+                          style={{ background: color }}
+                          onClick={() => engine.current?.color(color)}
+                        />
+                      ))}
+                    </div>
+                  )}
                   <div className="actions">
                     {(Object.keys(actions) as (keyof typeof actions)[]).map(
                       (k) => {
@@ -524,26 +646,11 @@ export function Editor({
             </>
           )}
         </div>
-        <h2>
-          레이어 <span>{items.length}</span>
-        </h2>
-        <div className="layers">
-          {!items.length && <p>레이어가 없습니다.</p>}
-          {items
-            .map((s, i) => (
-              <button
-                key={s.id}
-                aria-pressed={panel.selected.includes(s.id)}
-                onClick={(e) => engine.current?.select(s.id, e.shiftKey)}
-              >
-                <i style={{ background: s.color }} />
-                <span>
-                  {s.type === "text" ? s.text : labels[s.type] + " " + (i + 1)}
-                </span>
-              </button>
-            ))
-            .reverse()}
-        </div>
+        <LayerList
+          items={items}
+          selected={panel.selected}
+          engine={engine.current}
+        />
         <footer>
           {editable ? "편집 가능" : "열람 전용"} · {token ? role : "데모 세션"}
         </footer>
@@ -560,15 +667,14 @@ export function Editor({
           </h2>
           {modal === "공유 설정" && token ? (
             <Invitations
-              viewerOnly={viewerOnlySharing}
               id={name}
               owner={role === "소유자" || role === "관리자"}
             />
           ) : modal === "공유 설정" ? (
             <>
               <p>
-                같은 링크에서 데모 역할을 선택합니다. 실제 접근 권한은 적용되지
-                않습니다.
+                링크를 받은 누구나 역할을 선택하고 편집할 수 있습니다. 체험
+                보드는 생성 후 2시간 동안만 유지됩니다.
               </p>
               <input
                 readOnly

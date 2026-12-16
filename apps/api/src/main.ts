@@ -1,9 +1,14 @@
 import "reflect-metadata";
 import "dotenv/config";
+import { VersionsController } from "./versions";
+import { SharingController } from "./sharing";
+import { AssetsController } from "./assets";
 import { TeamController, locked } from "./team";
 import {
   Controller,
   Get,
+  Ip,
+  Header,
   Module,
   Post,
   Param,
@@ -20,7 +25,8 @@ import { NestFactory } from "@nestjs/core";
 import { Prisma } from "@prisma/client";
 import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
-import Redis from "ioredis";
+import { redis, createTrial } from "./demo";
+import { metrics } from "./metrics";
 import {
   db,
   parse,
@@ -36,7 +42,6 @@ import {
 } from "./access";
 import { setup, recheck } from "./collaboration";
 
-const redis = new Redis(process.env.REDIS_URL!);
 const usernameSchema = z
   .string()
   .trim()
@@ -64,6 +69,19 @@ class AppController {
   @Get("health") async health() {
     await db.$queryRaw`SELECT 1`;
     return { database: "ok", redis: await redis.ping() };
+  }
+  @Get("health/metrics")
+  @Header("Cache-Control", "no-store")
+  stats(@Ip() ip: string, @Headers("x-forwarded-for") forwarded?: string) {
+    if (
+      forwarded !== undefined ||
+      !["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(ip)
+    )
+      throw new NotFoundException();
+    return metrics();
+  }
+  @Post("demos") trial() {
+    return createTrial();
   }
   @Post("username/check") async available(@Body() data: unknown) {
     const { username } = parse(z.object({ username: usernameSchema }), data);
@@ -194,7 +212,18 @@ class AppController {
       where: {
         archived: false,
         workspace: { deletedAt: null, members: { none: { userId } } },
-        grants: { some: { userId, invite: active() } },
+        OR: [
+          { sharing: null, grants: { some: { userId, invite: active() } } },
+          {
+            sharing: {
+              enabled: true,
+              OR: [
+                { publicAccess: true, recipients: { some: { userId } } },
+                { recipients: { some: { userId, invited: true } } },
+              ],
+            },
+          },
+        ],
       },
       select: { id: true, name: true, updatedAt: true },
     });
@@ -249,8 +278,12 @@ class AppController {
     @auth() header: string,
     @Param("id") id: string,
   ) {
-    const { userId, user } = await identity(header);
-    return { ...(await access(userId, id)), username: user.username };
+    const { userId, user, expiresAt } = await identity(header);
+    return {
+      ...(await access(userId, id)),
+      expiresAt,
+      username: user.username,
+    };
   }
   @Patch("boards/:id") async change(
     @auth() header: string,
@@ -310,6 +343,8 @@ class AppController {
     );
     const token = secret();
     const invite = await locked(board.workspaceId!, async (tx, _, plan) => {
+      if (await tx.boardShare.findUnique({ where: { boardId: id } }))
+        throw new ConflictException("공유 링크 설정을 사용하세요.");
       if (plan === "starter" && role === "EDITOR")
         throw new ForbiddenException(
           "Starter에서는 열람 링크만 발급할 수 있습니다.",
@@ -362,7 +397,15 @@ class AppController {
     return access(userId, boardId);
   }
 }
-@Module({ controllers: [AppController, TeamController] })
+@Module({
+  controllers: [
+    AppController,
+    TeamController,
+    AssetsController,
+    SharingController,
+    VersionsController,
+  ],
+})
 class AppModule {}
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);

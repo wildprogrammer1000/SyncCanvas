@@ -26,7 +26,12 @@ type Tx = Prisma.TransactionClient;
 const key = (workspaceId: string, userId: string) => ({
   userId_workspaceId: { workspaceId, userId },
 });
-async function manager(tx: Tx, id: string, userId: string, target?: Role) {
+export async function manager(
+  tx: Tx,
+  id: string,
+  userId: string,
+  target?: Role,
+) {
   const member = await tx.membership.findUnique({
     where: { ...key(id, userId), workspace: { deletedAt: null } },
   });
@@ -99,7 +104,15 @@ export class TeamController {
         throw new ConflictException(
           "사용 중이거나 예약된 시트가 새 요금제의 한도를 초과합니다.",
         );
-      if (plan === "starter")
+      if (plan === "starter") {
+        await tx.boardShare.updateMany({
+          where: { board: { workspaceId: id } },
+          data: { role: "VIEWER" },
+        });
+        await tx.shareRecipient.updateMany({
+          where: { sharing: { board: { workspaceId: id } } },
+          data: { role: null },
+        });
         await tx.invite.updateMany({
           where: {
             board: { workspaceId: id },
@@ -109,6 +122,7 @@ export class TeamController {
           },
           data: { role: "VIEWER" },
         });
+      }
       return tx.workspace.update({
         where: { id },
         data: { plan, seats, annual: plan !== "starter" && annual },

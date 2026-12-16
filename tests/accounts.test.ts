@@ -40,11 +40,13 @@ test("세 계정: 폴더·보드 격리, 초대 권한, 회수와 재진입, 보
       editor = await browser.newPage(),
       viewer = await browser.newPage();
     for (const p of [owner, editor, viewer]) p.setDefaultTimeout(8000);
-    const addr = username();
+    const addr = username(),
+      editorId = username(),
+      viewerId = username();
     await Promise.all([
       register(owner, addr),
-      register(editor, username()),
-      register(viewer, username()),
+      register(editor, editorId),
+      register(viewer, viewerId),
     ]);
     const space = (await (await call(owner, "/me")).json()).spaces[0].id;
     expect(
@@ -75,24 +77,39 @@ test("세 계정: 폴더·보드 격리, 초대 권한, 회수와 재진입, 보
       path = "/boards/" + id;
     expect((await call(viewer, path)).status()).toBe(404);
     await button(owner, "공유").click();
-    async function invite(p: Page, role: string) {
-      await owner.getByLabel("초대 권한").selectOption(role);
-      await button(owner, "링크 발급").click();
-      await owner
-        .locator(".linkrow")
-        .first()
-        .getByText(
-          role === "EDITOR" ? /편집자.*방금 발급/ : /열람자.*방금 발급/,
-        )
-        .waitFor();
-      const url = await owner.getByLabel("초대 링크").inputValue();
-      await p.goto(url);
-      await button(p, "초대 수락").click();
+    const toggle = owner.getByRole("switch", { name: "공유 링크 활성화" });
+    await toggle.click();
+    const address = owner.getByLabel("공유 링크 주소");
+    const link = await address.inputValue();
+    const anonymous = await browser.newPage();
+    anonymous.setDefaultTimeout(8000);
+    await anonymous.goto(link);
+    await anonymous.getByText(/초대받은 아이디로/).waitFor();
+    await viewer.goto(link);
+    await viewer.getByText("보드를 열 수 없습니다").waitFor();
+    async function invite(p: Page, user: string, edit = false) {
+      await owner.getByLabel("초대할 아이디").fill(user);
+      await button(owner, "초대").click();
+      const level = owner.getByLabel(user + " 접근 권한");
+      await level.waitFor();
+      if (edit) {
+        await level.selectOption("EDITOR");
+        await expect.poll(() => level.inputValue()).toBe("EDITOR");
+      }
+      if (p.url() === link) await p.reload();
+      else await p.goto(link);
       await p.getByText("실시간 연결됨").waitFor();
-      return url;
     }
-    const link = await invite(editor, "EDITOR");
-    await invite(viewer, "VIEWER");
+    await invite(editor, editorId, true);
+    await invite(viewer, viewerId);
+    expect(
+      (
+        await call(editor, path + "/sharing", "PATCH", {
+          type: "public",
+          value: true,
+        })
+      ).status(),
+    ).toBe(404);
     expect(await button(viewer, "원 추가").isDisabled()).toBe(true);
     expect(
       (
@@ -111,18 +128,45 @@ test("세 계정: 폴더·보드 격리, 초대 권한, 회수와 재진입, 보
     await button(editor, "원 추가").click();
     await editor.locator("canvas").click({ position: { x: 320, y: 240 } });
     await button(viewer, "원 1").waitFor();
-    await owner
-      .locator(".linkrow")
-      .filter({ hasText: "편집자" })
-      .getByRole("button")
-      .click();
+    await button(owner, editorId + " 초대 취소").click();
     await editor.getByText("보드를 열 수 없습니다").waitFor();
     await editor.goto(boardUrl);
     await editor.getByText("보드를 열 수 없습니다").waitFor();
     await editor.goto(link);
-    await button(editor, "초대 수락").click();
-    await editor.getByText("초대가 만료되었거나 회수되었습니다.").waitFor();
+    await editor.getByText("보드를 열 수 없습니다").waitFor();
     expect((await call(editor, path)).status()).toBe(404);
+    await button(owner, "모든 사람").click();
+    await expect
+      .poll(() => button(owner, "모든 사람").getAttribute("aria-pressed"))
+      .toBe("true");
+    await anonymous.reload();
+    await anonymous.getByText("실시간 연결됨").waitFor();
+    expect(await button(anonymous, "원 추가").isDisabled()).toBe(true);
+    await owner.getByLabel("기본 접근 권한").selectOption("EDITOR");
+    await expect
+      .poll(() => button(anonymous, "원 추가").isEnabled())
+      .toBe(true);
+    await button(anonymous, "사각형 추가").click();
+    await anonymous.locator("canvas").click({ position: { x: 560, y: 320 } });
+    await owner.locator(".layers").getByText("사각형 2").waitFor();
+    await button(owner, "링크 재발급").click();
+    await button(owner, "재발급 확정").click();
+    await expect.poll(() => address.inputValue()).not.toBe(link);
+    const renewed = await address.inputValue();
+    await anonymous.getByText("사용할 수 없는 공유 링크입니다.").waitFor();
+    await anonymous.goto(renewed);
+    await anonymous.getByText("실시간 연결됨").waitFor();
+    await toggle.click();
+    await anonymous.getByText("보드를 열 수 없습니다").waitFor();
+    await anonymous.getByText("사용할 수 없는 공유 링크입니다.").waitFor();
+    expect((await call(viewer, path)).status()).toBe(404);
+    await toggle.click();
+    expect(await address.inputValue()).not.toBe(renewed);
+    await owner.getByLabel("기본 접근 권한").selectOption("VIEWER");
+    await button(owner, "초대받은 사용자").click();
+    await owner.getByLabel(viewerId + " 접근 권한").waitFor();
+    await viewer.goto(await address.inputValue());
+    await viewer.getByText("실시간 연결됨").waitFor();
     await button(owner, "닫기").click();
     await button(owner, "보드 목록").click();
     await button(owner, "화면 흐름 관리").click();
@@ -136,7 +180,29 @@ test("세 계정: 폴더·보드 격리, 초대 권한, 회수와 재진입, 보
     await button(owner, "복원").click();
     await button(owner, "디자인").click();
     await button(owner, "수정됨 관리").waitFor();
+    const copies = () =>
+      owner.evaluate(
+        async (user) =>
+          (await indexedDB.databases()).filter((d) =>
+            d.name?.startsWith("sync:" + user + ":"),
+          ).length,
+        addr,
+      );
+    expect(await copies()).toBeGreaterThan(0);
+    await owner.evaluate(() =>
+      localStorage.setItem(
+        "sync.open:other",
+        JSON.stringify({ username: "another_account" }),
+      ),
+    );
     await button(owner, "로그아웃").click();
+    await owner.getByLabel("아이디").waitFor();
+    expect(await copies()).toBe(0);
+    expect(
+      await owner.evaluate(() =>
+        Object.keys(localStorage).filter((key) => key.startsWith("sync.open:")),
+      ),
+    ).toEqual(["sync.open:other"]);
     await owner.getByLabel("아이디").fill(addr);
     await owner.getByLabel("비밀번호").fill(password);
     await button(owner, "로그인").click();

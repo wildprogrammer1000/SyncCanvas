@@ -329,6 +329,46 @@ test("Starter: 개인 편집 1석, 열람 초대 및 기존 편집 링크 하향
   await owner.call(checkout, "POST", { plan: "starter", annual: false });
   expect((await guest.call(url)).role).toBe("VIEWER");
   expect((await owner.call(url + "/invites"))[0].role).toBe("VIEWER");
+  const share = url + "/sharing";
+  expect((await owner.call(share)).legacy).toBe(2);
+  const enabled = await owner.call(share, "PATCH", {
+    type: "enabled",
+    value: true,
+  });
+  expect(enabled).toMatchObject({
+    publicAccess: false,
+    role: "VIEWER",
+    legacy: 0,
+  });
+  await guest.call(url, "GET", undefined, 404);
+  await guest.call("/accept", "POST", { token: editor.token }, 404);
+  await owner.call(share, "PATCH", { type: "role", role: "EDITOR" }, 403);
+  await owner.call(share, "PATCH", {
+    type: "invite",
+    username: guest.username,
+  });
+  await owner.call(
+    share,
+    "PATCH",
+    { type: "invite", username: guest.username },
+    409,
+  );
+  await owner.call(
+    share,
+    "PATCH",
+    { type: "permission", username: guest.username, role: "EDITOR" },
+    403,
+  );
+  expect((await guest.call(url)).role).toBe("VIEWER");
+  await owner.call(checkout, "POST", { plan: "team", annual: false });
+  await owner.call(share, "PATCH", {
+    type: "permission",
+    username: guest.username,
+    role: "EDITOR",
+  });
+  expect((await guest.call(url)).role).toBe("EDITOR");
+  await owner.call(checkout, "POST", { plan: "starter", annual: false });
+  expect((await guest.call(url)).role).toBe("VIEWER");
   const invite = await owner.call(path + "/invitations", "POST", {
     username: guest.username,
     role: "VIEWER",
@@ -337,4 +377,4 @@ test("Starter: 개인 편집 1석, 열람 초대 및 기존 편집 링크 하향
     accept: true,
   });
   expect((await owner.me()).spaces[0]).toMatchObject({ used: 1, reserved: 0 });
-});
+}, 20000);

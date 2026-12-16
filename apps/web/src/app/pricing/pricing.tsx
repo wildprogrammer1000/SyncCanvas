@@ -33,7 +33,7 @@ export default function Pricing() {
           워크스페이스별 요금입니다. 열람자와 보드 게스트는 시트를 사용하지
           않아요.
         </p>
-        <Cycle annual={annual} change={billing.setAnnual} />
+        <Cycle disabled={!ready} annual={annual} change={billing.setAnnual} />
         <DemoNotice />
         {error ? (
           <p role="alert">{error}</p>
@@ -102,7 +102,11 @@ export default function Pricing() {
                       </a>
                     )}
                     {key === "team" ? (
-                      <TeamSeats seats={seats} change={billing.setSeats} />
+                      <TeamSeats
+                        disabled={!ready}
+                        seats={seats}
+                        change={billing.setSeats}
+                      />
                     ) : (
                       <div className="seat-picker fixed-seats">
                         <div className="row">

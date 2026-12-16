@@ -1,0 +1,129 @@
+dialog:has(.share-settings) {
+  width: min(470px, 94vw);
+}
+.share-settings {
+  min-width: 0;
+  margin-top: 16px;
+}
+.share-settings .row {
+  gap: 8px;
+}
+.share-settings p,
+.legacy-share {
+  margin: 8px 0 14px;
+  font-size: 13px;
+  word-break: keep-all;
+}
+.share-settings label {
+  font-weight: 650;
+}
+.share-settings input {
+  margin: 0;
+  min-width: 0;
+  flex: 1;
+}
+.share-settings button {
+  white-space: nowrap;
+  justify-content: center;
+}
+.share-toggle {
+  border-top: 1px solid var(--line);
+  padding: 16px 0 6px;
+}
+.share-toggle [role="switch"] {
+  margin-left: auto;
+  display: block;
+  background: #878aa0;
+  border-radius: 24px;
+  width: 44px;
+  padding: 3px;
+}
+.share-toggle [role="switch"] span {
+  display: block;
+  background: white;
+  border-radius: 50%;
+  height: 19px;
+  width: 19px;
+  transition: transform 0.16s;
+}
+.share-toggle [aria-checked="true"] {
+  background: var(--accent);
+}
+.share-toggle [aria-checked="true"] span {
+  transform: translateX(19px);
+}
+.share-url {
+  margin: 10px 0 6px;
+}
+.renew-link {
+  margin-bottom: 18px;
+  color: #55546e;
+}
+.renew-link small {
+  display: block;
+  margin-top: 4px;
+}
+.share-url input {
+  background: #f7f7fc;
+  color: #595e77;
+}
+.share-scope {
+  display: flex;
+  background: #f0f0f8;
+  padding: 4px;
+  border-radius: 10px;
+  margin-top: 7px;
+}
+.share-scope button {
+  flex: 1;
+  font-size: 13px;
+  padding: 9px 4px;
+  gap: 5px;
+}
+.share-scope button[aria-pressed="true"] {
+  background: white;
+  box-shadow: 0 1px 5px #26224a16;
+}
+.share-scope button[aria-pressed="false"] {
+  color: #57586c;
+}
+.share-settings section {
+  padding: 16px 0 4px;
+  border-block: 1px solid var(--line);
+  margin: 14px 0;
+}
+.share-settings form {
+  margin: 10px 0;
+}
+.share-member {
+  padding: 7px 0;
+}
+.share-member b {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.share-member button {
+  padding: 6px;
+}
+.share-member select {
+  font-size: 13px;
+  max-width: 52%;
+}
+.share-warning,
+.legacy-share {
+  color: #904909;
+  background: #fff5db;
+  border-radius: 10px;
+  padding: 10px;
+}
+@media (max-width: 440px) {
+  dialog:has(.share-settings) {
+    padding: 16px;
+  }
+  .share-settings button {
+    padding-inline: 7px;
+  }
+  .share-scope svg {
+    display: none;
+  }
+}

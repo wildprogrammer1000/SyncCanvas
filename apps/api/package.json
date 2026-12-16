@@ -10,22 +10,24 @@
     "db:generate": "prisma generate"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "3.1190.0",
+    "@hocuspocus/server": "3",
     "@nestjs/common": "11",
     "@nestjs/core": "11",
     "@nestjs/platform-express": "11",
+    "@prisma/client": "6",
+    "dotenv": "latest",
+    "ioredis": "latest",
     "reflect-metadata": "latest",
     "rxjs": "latest",
-    "@prisma/client": "6",
-    "ioredis": "latest",
-    "zod": "latest",
-    "yjs": "latest",
-    "@hocuspocus/server": "3",
+    "sharp": "0.35.6",
     "ws": "latest",
-    "dotenv": "latest"
+    "yjs": "latest",
+    "zod": "latest"
   },
   "devDependencies": {
+    "@types/ws": "latest",
     "prisma": "6",
-    "tsx": "latest",
-    "@types/ws": "latest"
+    "tsx": "latest"
   }
 }

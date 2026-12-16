@@ -1,3 +1,16 @@
+import { IndexeddbPersistence } from "y-indexeddb";
+import { offlineName, prepareShell } from "./offline";
+import {
+  arrange,
+  expand,
+  snap,
+  units,
+  type Align,
+  type Guides,
+} from "./arrange";
+import { boardAssets } from "./assets";
+import { output } from "./output";
+import { reviews, type Review } from "./reviews";
 import { localHistory, matchesReceipt } from "./history";
 import { presence, type Person } from "./presence";
 import * as Y from "yjs";
@@ -9,7 +22,6 @@ import {
   type View,
   fit,
   handles,
-  hit,
   origin,
   turn,
   resizeShape,
@@ -18,8 +30,9 @@ import {
   zoomAt,
 } from "./geometry";
 import { font, marquee, paint, prepare } from "./drawing";
+import { drawScene, viewport, pickShape } from "./scene";
 import { objectStore } from "./objects";
-export type Tool = "select" | "pan" | Kind;
+export type Tool = "select" | "pan" | Exclude<Kind, "image">;
 export const colors = [
   "#6455e9",
   "#ff815c",
@@ -29,6 +42,12 @@ export const colors = [
   "#24243c",
 ];
 type Panel = {
+  local: boolean;
+  localWriting: boolean;
+  unsent: boolean;
+  localError: boolean;
+  notes: Review[];
+  assetError: boolean;
   canUndo: boolean;
   canRedo: boolean;
   people: Person[];
@@ -44,6 +63,12 @@ type Panel = {
   tool: Tool;
 };
 export const initial: Panel = {
+  local: false,
+  localWriting: false,
+  unsent: false,
+  localError: false,
+  notes: [],
+  assetError: false,
   canUndo: false,
   canRedo: false,
   people: [],
@@ -67,6 +92,7 @@ type Drag = {
   previous: string[];
   handle?: { u: number; v: number };
   preview: Shape[];
+  guides?: Guides;
   shift: boolean;
 };
 export function mountBoard(
@@ -75,8 +101,9 @@ export function mountBoard(
   editable: boolean,
   update: (p: Panel) => void,
   token?: string,
-  denied?: () => void,
+  denied?: (changed?: boolean) => void,
   username?: string,
+  generation = 0,
 ) {
   const doc = new Y.Doc(),
     ctx = canvas.getContext("2d")!;
@@ -89,17 +116,37 @@ export function mountBoard(
     input: HTMLTextAreaElement | null = null,
     frame = 0,
     target = 1;
+  const room = generation ? name + "~" + generation : name;
+  let disposed = false;
+  const offline =
+    editable && !!token && !!username && !token.startsWith("share:");
+  const cache =
+    offline && typeof indexedDB !== "undefined"
+      ? new IndexeddbPersistence(offlineName(username, room), doc)
+      : null;
+  const failLocal = () => {
+    if (!disposed)
+      publish({ local: false, localError: true, localWriting: false });
+  };
+  const assets = boardAssets(
+    name,
+    token,
+    draw,
+    () => publish({ assetError: true }),
+    cache,
+  );
+  const comments = reviews(doc, (notes) => publish({ notes, save: "pending" }));
   const store = objectStore(doc, (items) => {
-    const ids = new Set(items.map((s) => s.id));
-    if (
-      drag?.base.some((s) => !ids.has(s.id)) &&
-      ["resize", "rotate", "move"].includes(drag.kind)
-    )
-      drag = null;
+    if (drag?.base.length && ["resize", "rotate", "move"].includes(drag.kind)) {
+      const ids = new Set(items.map((s) => s.id));
+      if (drag.base.some((s) => !ids.has(s.id))) drag = null;
+    }
     publish({
       items,
       save: "pending",
-      selected: panel.selected.filter((id) => ids.has(id)),
+      selected: panel.selected.length
+        ? expand(items, panel.selected)
+        : panel.selected,
     });
   });
   const history = localHistory(doc, publish);
@@ -109,8 +156,12 @@ export function mountBoard(
     else history.undo();
     canvas.focus();
   }
-  const writable = () => editable && panel.status === "online" && !panel.failed;
-  const chosen = () => panel.items.filter((s) => panel.selected.includes(s.id));
+  const writable = () =>
+    editable && (panel.status === "online" || panel.local) && !panel.failed;
+  const chosen = () => {
+    const ids = new Set(panel.selected);
+    return panel.items.filter((s) => ids.has(s.id));
+  };
   const top = () => (panel.items.at(-1)?.order ?? -1) + 1;
   function publish(change: Partial<Panel>) {
     panel = { ...panel, ...change };
@@ -130,20 +181,38 @@ export function mountBoard(
             : panel.tool === "text"
               ? "text"
               : "crosshair";
-    const pre = new Map(drag?.preview.map((s) => [s.id, s]));
     const selected = new Set(panel.selected);
-    for (const item of panel.items) {
-      const s = pre.get(item.id) ?? item;
-      pre.delete(item.id);
-      paint(
-        ctx,
-        s,
-        view.zoom,
-        selected.has(s.id),
-        writable() && selected.size === 1,
-      );
+    drawScene(
+      ctx,
+      panel.items,
+      view,
+      selected,
+      writable() && selected.size === 1,
+      drag?.preview,
+      assets.get,
+      viewport(
+        view,
+        canvas.width / devicePixelRatio,
+        canvas.height / devicePixelRatio,
+      ),
+    );
+    if (drag?.guides) {
+      const { x, y } = drag.guides;
+      ctx.save();
+      ctx.strokeStyle = "#e6378a";
+      ctx.lineWidth = 1 / view.zoom;
+      ctx.beginPath();
+      if (x !== undefined) {
+        ctx.moveTo(x, -view.y / view.zoom);
+        ctx.lineTo(x, (canvas.clientHeight - view.y) / view.zoom);
+      }
+      if (y !== undefined) {
+        ctx.moveTo(-view.x / view.zoom, y);
+        ctx.lineTo((canvas.clientWidth - view.x) / view.zoom, y);
+      }
+      ctx.stroke();
+      ctx.restore();
     }
-    for (const s of pre.values()) paint(ctx, s, view.zoom, false, false);
     if (draft) {
       ctx.globalAlpha = 0.5;
       paint(ctx, draft, view.zoom, false, false);
@@ -159,30 +228,110 @@ export function mountBoard(
   const observer = new ResizeObserver(resize);
   observer.observe(canvas);
   window.addEventListener("resize", resize);
+  if (offline) {
+    if (!cache) failLocal();
+    else {
+      void prepareShell().catch(() => {
+        if (!disposed && navigator.onLine) publish({ localError: true });
+      });
+      void cache.whenSynced
+        .then(async () => {
+          if (disposed) return;
+          cache.db?.addEventListener("abort", failLocal);
+          cache.db?.addEventListener("versionchange", () => {
+            cache.db?.close();
+            if (!disposed) denied?.();
+          });
+          const ack = await cache.get("receipt");
+          if (disposed) return;
+          publish({
+            local: true,
+            ...(!navigator.onLine ? { status: "offline" as const } : {}),
+            unsent: panel.save === "pending" && !matchesReceipt(doc, ack ?? ""),
+          });
+          if (panel.status === "online") provider.sendStateless("save-status");
+        })
+        .catch(failLocal);
+      let revision = 0;
+      doc.on("update", (_u, _origin, _doc, tx) => {
+        if (!tx.local) return;
+        const writing = panel.status !== "online" && panel.local && !!cache.db;
+        publish({ unsent: true, localWriting: writing });
+        const current = ++revision;
+        if (!writing || !cache.db) return;
+        // y-indexeddb registered its write listener first. A read on the same
+        // store cannot finish until that write transaction has committed.
+        try {
+          const barrier = cache.db.transaction("updates", "readonly");
+          barrier.objectStore("updates").count();
+          barrier.oncomplete = () => {
+            if (!disposed && current === revision)
+              publish({ localWriting: false });
+          };
+          barrier.onabort = failLocal;
+        } catch {
+          failLocal();
+        }
+      });
+    }
+  }
+  let wasSynced = false;
   const provider = new HocuspocusProvider({
     url: process.env.NEXT_PUBLIC_WS_URL || "ws://127.0.0.1:4101",
-    name,
+    name: room,
     document: doc,
-    token: token ?? "",
-    onAuthenticationFailed: () => denied?.(),
+    token: name.startsWith("demo-")
+      ? editable
+        ? "trial-edit"
+        : "trial-view"
+      : offline
+        ? "edit:" + token
+        : (token ?? ""),
+    onAuthenticationFailed: () => {
+      if (!disposed) denied?.();
+    },
     onStateless: ({ payload }) => {
-      if (payload === "access-changed") denied?.();
+      if (payload === "demo-expired") denied?.();
+      else if (payload === "generation-changed") location.reload();
+      else if (payload === "access-changed") denied?.(true);
       else if (payload === "save-failed") publish({ save: "error" });
-      else if (matchesReceipt(doc, payload)) publish({ save: "saved" });
+      else if (matchesReceipt(doc, payload)) {
+        publish({ save: "saved", unsent: false });
+        void cache?.set("receipt", payload).catch(failLocal);
+      }
     },
     onSynced: ({ state }) => {
       if (state) {
+        if (wasSynced) provider.sendStateless("reconnected");
+        wasSynced = true;
         publish({ status: "online" });
         provider.sendStateless("save-status");
+        if (!editable && canvas.clientWidth < 700) fitAll();
       }
     },
     onUnsyncedChanges: ({ number }) => publish({ syncing: number > 0 }),
     onDisconnect: () => {
-      cancel();
-      finishText(false);
-      publish({ status: "offline", save: "idle" });
+      if (!panel.local) {
+        cancel();
+        finishText(false);
+      }
+      publish({ status: "offline" });
     },
   });
+  const disconnect = () => {
+    provider.disconnect();
+    publish({ status: "offline" });
+  };
+  const reconnect = () => {
+    void provider.connect();
+    publish({ assetError: false });
+    assets.retry();
+  };
+  if (offline) {
+    window.addEventListener("offline", disconnect);
+    window.addEventListener("online", reconnect);
+    if (!navigator.onLine) disconnect();
+  }
   peers = presence(canvas, provider, username, (people) => publish({ people }));
   peers.render(view, panel.items, panel.selected);
   function pos(e: MouseEvent) {
@@ -200,7 +349,8 @@ export function mountBoard(
   }
   function setView(next: View) {
     view = next;
-    publish({ zoom: view.zoom });
+    if (view.zoom === panel.zoom) draw();
+    else publish({ zoom: view.zoom });
   }
   function zoom(scale: number, p = center()) {
     if (drag || input) return;
@@ -245,9 +395,8 @@ export function mountBoard(
     const g = drag;
     drag = null;
     view = g.view;
-    publish({
-      selected: g.previous.filter((id) => panel.items.some((s) => s.id === id)),
-    });
+    const ids = new Set(panel.items.map((s) => s.id));
+    publish({ selected: g.previous.filter((id) => ids.has(id)) });
   }
   function setTool(tool: Tool) {
     cancel();
@@ -357,10 +506,46 @@ export function mountBoard(
     el.select();
   }
   function pick(p: Point) {
-    return panel.items.findLast((s) => hit(s, p, view.zoom));
+    return pickShape(panel.items, p, view.zoom);
+  }
+  function selection(id: string, shift: boolean) {
+    const hit = expand(panel.items, [id]);
+    const prev = panel.selected;
+    return shift
+      ? prev.includes(id)
+        ? prev.filter((x) => !hit.includes(x))
+        : [...prev, ...hit]
+      : hit;
+  }
+  const fingers = new Map<number, Point>();
+  let gesture: { distance: number; center: Point; view: View } | undefined;
+  function touchPair() {
+    const [a, b] = [...fingers.values()];
+    if (!a || !b) return;
+    return {
+      distance: Math.max(1, Math.hypot(b.x - a.x, b.y - a.y)),
+      center: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+      view,
+    };
   }
   function down(e: PointerEvent) {
-    if (drag || ![0, 1].includes(e.button) || panel.status !== "online") return;
+    if (e.pointerType === "touch" && !editable) {
+      canvas.setPointerCapture(e.pointerId);
+      fingers.set(e.pointerId, pos(e));
+      if (fingers.size > 1) {
+        cancel();
+        stop();
+        gesture = touchPair();
+        return;
+      }
+    }
+
+    if (
+      drag ||
+      ![0, 1].includes(e.button) ||
+      (panel.status !== "online" && !panel.local)
+    )
+      return;
     if (input) {
       finishText(true);
       canvas.focus();
@@ -371,7 +556,10 @@ export function mountBoard(
     e.preventDefault();
     const start = world(view, pos(e)),
       previous = panel.selected;
-    let kind: Drag["kind"] = space || e.button === 1 ? "pan" : panel.tool;
+    let kind: Drag["kind"] =
+      space || e.button === 1 || (!editable && e.pointerType === "touch")
+        ? "pan"
+        : panel.tool;
     let base: Shape[] = [],
       handle: Drag["handle"];
     if (kind === "select") {
@@ -385,13 +573,10 @@ export function mountBoard(
         kind = handle.u ? "resize" : "rotate";
         base = [one!];
       } else if (item) {
-        const selected = e.shiftKey
-          ? previous.includes(item.id)
-            ? previous.filter((id) => id !== item.id)
-            : [...previous, item.id]
-          : previous.includes(item.id)
+        const selected =
+          !e.shiftKey && previous.includes(item.id)
             ? previous
-            : [item.id];
+            : selection(item.id, e.shiftKey);
         publish({ selected });
         if (!writable() || !selected.includes(item.id)) return;
         kind = "move";
@@ -421,6 +606,24 @@ export function mountBoard(
     draw();
   }
   function move(e: PointerEvent) {
+    if (fingers.has(e.pointerId)) {
+      fingers.set(e.pointerId, pos(e));
+      const pair = touchPair();
+      if (gesture && pair) {
+        const v = zoomAt(
+          gesture.view,
+          gesture.center,
+          (gesture.view.zoom * pair.distance) / gesture.distance,
+        );
+        setView({
+          ...v,
+          x: v.x + pair.center.x - gesture.center.x,
+          y: v.y + pair.center.y - gesture.center.y,
+        });
+        return;
+      }
+    }
+
     const g = drag;
     if (!g || g.id !== e.pointerId) return;
     const end = (g.end = world(g.view, pos(e))),
@@ -445,6 +648,17 @@ export function mountBoard(
           x: item.x + dx,
           y: item.y + dy,
         }));
+        g.guides = undefined;
+        if (!e.altKey && distance * view.zoom > 2) {
+          const moving = new Set(panel.selected);
+          const result = snap(
+            g.preview,
+            panel.items.filter((s) => !moving.has(s.id)),
+            view.zoom,
+          );
+          g.preview = result.items;
+          g.guides = result.guides;
+        }
         break;
       case "resize":
         g.preview = [resizeShape(s, end, g.handle!.u, g.handle!.v)];
@@ -478,7 +692,12 @@ export function mountBoard(
     }
     draw();
   }
+  function release(e: PointerEvent) {
+    if (fingers.delete(e.pointerId)) gesture = touchPair();
+  }
   function up(e: PointerEvent) {
+    release(e);
+
     if (!drag || drag.id !== e.pointerId) return;
     move(e);
     const g = drag;
@@ -495,8 +714,19 @@ export function mountBoard(
         )
         .map((s) => s.id);
       publish({
-        selected: g.shift ? [...new Set([...g.previous, ...hits])] : hits,
+        selected: expand(
+          panel.items,
+          g.shift ? [...g.previous, ...hits] : hits,
+        ),
       });
+    } else if (
+      kind === "pan" &&
+      e.pointerType === "touch" &&
+      !editable &&
+      Math.hypot(b.x - a.x, b.y - a.y) * view.zoom < 4
+    ) {
+      const s = pick(a);
+      publish({ selected: s ? selection(s.id, false) : [] });
     } else if (kind !== "pan" && writable()) {
       if (kind === "resize" || kind === "rotate" || kind === "move") {
         if (Math.hypot(a.x - b.x, a.y - b.y) * view.zoom >= 1)
@@ -508,15 +738,33 @@ export function mountBoard(
     }
     draw();
   }
+  function organize(mode: Align | "group" | "ungroup") {
+    if (!writable() || drag || input) return;
+    const items = chosen();
+    if (!items.length) return;
+    if (mode === "group" || mode === "ungroup") {
+      if (mode === "group" && items.length < 2) return;
+      const group = mode === "group" ? crypto.randomUUID() : "";
+      store.change(
+        items,
+        items.map((s) => ({ ...s, group })),
+      );
+    } else store.change(items, arrange(items, mode));
+    canvas.focus();
+  }
   function action(kind: "delete" | "duplicate" | "raise" | "lower") {
     if (!writable() || drag || input) return;
     const group = chosen();
     if (!group.length) return;
     if (kind === "delete") store.remove(panel.selected);
     else if (kind === "duplicate") {
+      const groups = new Map(
+        units(group).map((items) => [items[0]!.group, crypto.randomUUID()]),
+      );
       const copies = group.map((s, i) => ({
         ...s,
         id: crypto.randomUUID(),
+        group: s.group ? groups.get(s.group)! : "",
         x: s.x + 24,
         y: s.y + 24,
         order: top() + i,
@@ -526,10 +774,15 @@ export function mountBoard(
     } else {
       const items = [...panel.items],
         step = kind === "raise" ? 1 : -1;
-      for (const s of step === 1 ? group.reverse() : group) {
-        const i = items.indexOf(s),
+      const selected = new Set(panel.selected);
+      for (
+        let i = step === 1 ? items.length - 1 : 0;
+        i >= 0 && i < items.length;
+        i -= step
+      ) {
+        const s = items[i]!,
           next = items[i + step];
-        if (next && !panel.selected.includes(next.id)) {
+        if (selected.has(s.id) && next && !selected.has(next.id)) {
           items[i] = next;
           items[i + step] = s;
         }
@@ -540,6 +793,21 @@ export function mountBoard(
       );
     }
     canvas.focus();
+  }
+  function reveal(item: Shape) {
+    const p = screen(view, item),
+      mid = center();
+    if (
+      Math.abs(p.x - mid.x) < mid.x - 20 &&
+      Math.abs(p.y - mid.y) < mid.y - 20
+    )
+      return;
+    stop();
+    setView({
+      ...view,
+      x: mid.x - item.x * view.zoom,
+      y: mid.y - item.y * view.zoom,
+    });
   }
   function key(e: KeyboardEvent) {
     if (e.code === "Space" && e.type === "keyup") {
@@ -552,8 +820,10 @@ export function mountBoard(
       input ||
       document.querySelector("dialog[open]") ||
       e.isComposing ||
+      e.target instanceof HTMLTextAreaElement ||
       e.target instanceof HTMLInputElement ||
-      e.target instanceof HTMLSelectElement
+      e.target instanceof HTMLSelectElement ||
+      (e.target instanceof HTMLElement && e.target.isContentEditable)
     )
       return;
     if (e.key === "Escape") {
@@ -571,6 +841,27 @@ export function mountBoard(
       return;
     }
     const mod = e.metaKey || e.ctrlKey;
+    if (
+      !mod &&
+      !e.altKey &&
+      e.target === canvas &&
+      !drag &&
+      panel.selected.length &&
+      writable()
+    ) {
+      const step = e.shiftKey ? 10 : 1;
+      const dx =
+        e.key === "ArrowLeft" ? -step : e.key === "ArrowRight" ? step : 0;
+      const dy = e.key === "ArrowUp" ? -step : e.key === "ArrowDown" ? step : 0;
+      if (dx || dy) {
+        e.preventDefault();
+        const before = chosen();
+        const after = before.map((s) => ({ ...s, x: s.x + dx, y: s.y + dy }));
+        store.change(before, after);
+        if (after.length === 1) reveal(after[0]!);
+        return;
+      }
+    }
     if (mod && (e.code === "KeyZ" || e.code === "KeyY")) {
       e.preventDefault();
       undo(e.shiftKey || e.code === "KeyY");
@@ -583,6 +874,11 @@ export function mountBoard(
     if (e.shiftKey && e.code === "Digit1") {
       e.preventDefault();
       fitAll();
+    }
+    if (mod && e.code === "KeyG") {
+      e.preventDefault();
+      organize(e.shiftKey ? "ungroup" : "group");
+      return;
     }
     if (mod && e.code === "KeyD") {
       e.preventDefault();
@@ -616,8 +912,10 @@ export function mountBoard(
   canvas.onpointerdown = down;
   canvas.onpointermove = move;
   canvas.onpointerup = up;
-  canvas.onpointercancel = cancel;
-  canvas.onlostpointercapture = cancel;
+  canvas.onpointercancel = canvas.onlostpointercapture = (e) => {
+    release(e);
+    if (drag?.id === e.pointerId) cancel();
+  };
   canvas.ondblclick = (e) => {
     const item = pick(world(view, pos(e)));
     if (panel.tool === "select" && item?.type === "text") edit(item);
@@ -636,16 +934,68 @@ export function mountBoard(
     action,
     fitAll,
     zoom,
-    select(id: string, shift: boolean) {
+    select(id: string, shift: boolean, keyboard = false) {
       setTool("select");
-      const ids = panel.selected;
-      publish({
-        selected: shift
-          ? ids.includes(id)
-            ? ids.filter((x) => x !== id)
-            : [...ids, id]
-          : [id],
+      publish({ selected: selection(id, shift) });
+      if (keyboard) {
+        const item = panel.items.find((s) => s.id === id);
+        if (item) reveal(item);
+      }
+    },
+    locate(id: string) {
+      const item = panel.items.find((s) => s.id === id);
+      if (!item) return;
+      setTool("select");
+      stop();
+      const p = center();
+      setView({
+        ...view,
+        x: p.x - item.x * view.zoom,
+        y: p.y - item.y * view.zoom,
       });
+      publish({ selected: selection(id, false) });
+    },
+    organize,
+    comment(objectId: string, text: string) {
+      if (writable() && panel.items.some((s) => s.id === objectId))
+        comments.add(
+          objectId,
+          username || panel.people.find((p) => p.self)?.name || "게스트",
+          text,
+        );
+    },
+    resolve(id: string, value: boolean) {
+      if (writable()) comments.resolve(id, value);
+    },
+    retryImages() {
+      publish({ assetError: false });
+      assets.retry();
+    },
+    async upload(file: File, signal: AbortSignal) {
+      if (!writable()) throw Error("편집할 수 없습니다.");
+      const { id, image } = await assets.upload(file, signal);
+      signal.throwIfAborted();
+      if (!writable()) throw Error("연결을 확인한 뒤 다시 시도하세요.");
+      const scale = Math.min(
+        1,
+        (canvas.clientWidth * 0.65) / (view.zoom * image.naturalWidth),
+        (canvas.clientHeight * 0.65) / (view.zoom * image.naturalHeight),
+      );
+      const shape = {
+        ...create("image", world(view, center())),
+        asset: id,
+        w: image.naturalWidth * scale,
+        h: image.naturalHeight * scale,
+      };
+      store.add([shape]);
+      publish({ tool: "select", selected: [shape.id] });
+    },
+    async exportFile(format: "PNG" | "SVG", selected: boolean) {
+      const items = selected ? chosen() : panel.items;
+      const images = await assets.ready(
+        items.flatMap((s) => (s.type === "image" && s.asset ? [s.asset] : [])),
+      );
+      return output(items, images, format);
     },
     color(color: string) {
       if (!writable() || drag) return;
@@ -678,6 +1028,9 @@ export function mountBoard(
       provider.connect();
     },
     destroy() {
+      disposed = true;
+      window.removeEventListener("offline", disconnect);
+      window.removeEventListener("online", reconnect);
       stop();
       finishText(false);
       observer.disconnect();
@@ -695,6 +1048,7 @@ export function mountBoard(
         canvas.onpointercancel =
         canvas.onlostpointercapture =
           null;
+      assets.destroy();
       peers?.destroy();
       peers = undefined;
       history.destroy();

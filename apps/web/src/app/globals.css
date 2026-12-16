@@ -193,48 +193,10 @@ nav button:last-child {
   border-left: 1px solid var(--line);
   margin-left: 3px;
 }
-.key-guide,
 .empty {
   pointer-events: none;
   user-select: none;
   color: #535a72;
-}
-.key-guide {
-  position: absolute;
-  left: 20px;
-  top: 20px;
-  display: grid;
-  grid-template-columns: auto 1fr;
-  align-items: center;
-  gap: 7px 9px;
-  font-size: 13px;
-  background: #ffffffed;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  padding: 12px 14px;
-}
-.key-guide dt {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.key-guide dt::after {
-  content: ":";
-  color: #858ba0;
-}
-.key-guide kbd {
-  width: 50px;
-  text-align: center;
-  font:
-    600 12px/21px ui-monospace,
-    monospace;
-  background: #f6f6fc;
-  border: 1px solid #dfe0ed;
-  border-bottom-width: 2px;
-  border-radius: 5px;
-  color: #434364;
-}
-.empty {
   top: 44%;
   text-align: center;
 }
@@ -541,7 +503,7 @@ header > b {
   border-radius: 50%;
 }
 .swatches button[aria-pressed="true"] {
-  outline: 2px solid #a6a1d0;
+  outline: 2px solid #514391;
   outline-offset: 2px;
 }
 .actions {
@@ -580,11 +542,6 @@ header > b {
 @container (max-width: 735px) {
   .zoom {
     bottom: 88px;
-  }
-}
-@container (max-width: 950px) {
-  .stage:has(.notice) .key-guide {
-    top: 94px;
   }
 }
 .presence {
@@ -892,4 +849,45 @@ header > b {
 }
 .workspace-choice p {
   overflow-wrap: anywhere;
+}
+
+.a11y-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.workspace
+  :is(button, summary, a, select, input, textarea, canvas):focus-visible {
+  outline: 3px solid #3922a8;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px white;
+}
+.workspace canvas:focus-visible,
+.workspace .layers button:focus-visible {
+  outline-offset: -3px;
+  box-shadow: inset 0 0 0 5px white;
+}
+.workspace .layers button {
+  scroll-margin-block: 4px;
+}
+.workspace .layers button[aria-pressed="true"] {
+  color: #4734ba;
+}
+.workspace .save.saved {
+  color: #086953;
+}
+.workspace .metrics,
+.workspace footer {
+  color: #555e75;
+}
+@media (forced-colors: active) {
+  .workspace :focus-visible {
+    outline-color: Highlight !important;
+  }
+  .workspace button[aria-pressed="true"] {
+    border: 2px solid Highlight;
+  }
 }

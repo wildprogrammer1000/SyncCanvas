@@ -23,9 +23,8 @@ test("로그인 → 목록 → 데모 → 공유 설정 (읽기만)", async () =
     await button(page, "소유자로 시작").click();
     await button(page, "데모 보드").click();
     await button(page, "공유").click();
-    expect(await page.locator("dialog input").inputValue()).toBe(
-      home + "/?board=demo",
-    );
+    await page.waitForURL(/#room=demo-[\w-]{43}$/);
+    expect(await page.locator("dialog input").inputValue()).toBe(page.url());
   } finally {
     await b.close();
   }

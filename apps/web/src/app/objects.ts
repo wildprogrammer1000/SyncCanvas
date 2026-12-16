@@ -2,23 +2,52 @@ import * as Y from "yjs";
 import type { Shape } from "./geometry";
 export function objectStore(doc: Y.Doc, notify: (items: Shape[]) => void) {
   const objects = doc.getMap<Y.Map<unknown>>("objects");
-  objects.observeDeep(() => {
-    const shapes: Shape[] = [];
-    objects.forEach((entry, id) => {
-      if (!(entry instanceof Y.Map)) return;
+  // Yjs reports both top-level replacements and nested field edits.
+  // Decode changed rows only; never mutate an earlier drag/history snapshot.
+  const rows = new Map<string, Shape>();
+  let initialized = false;
+  objects.observeDeep((events) => {
+    const changed = new Set<string>();
+    if (!initialized) {
+      for (const id of objects.keys()) changed.add(id);
+      initialized = true;
+    } else
+      for (const event of events) {
+        if (event.target === objects && event instanceof Y.YMapEvent) {
+          for (const id of event.keysChanged) changed.add(id);
+        } else {
+          const id = event.path[0];
+          if (typeof id === "string") changed.add(id);
+        }
+      }
+    for (const id of changed) {
+      const entry = objects.get(id);
+      if (!(entry instanceof Y.Map)) {
+        rows.delete(id);
+        continue;
+      }
       const s = entry.toJSON() as Shape;
       if (
         s.id === id &&
-        ["rect", "circle", "line", "text"].includes(s.type) &&
+        ["rect", "circle", "line", "text", "image"].includes(s.type) &&
         typeof s.text === "string" &&
         typeof s.color === "string" &&
+        (!s.group || typeof s.group === "string") &&
+        (s.type !== "image" ||
+          (typeof s.asset === "string" &&
+            /^[a-zA-Z0-9_-]{43}\.(png|jpeg|webp)$/.test(s.asset))) &&
         [s.x, s.y, s.w, s.h, s.angle, s.order].every(Number.isFinite) &&
         s.w > 0 &&
         s.h > 0
       )
-        shapes.push(s);
-    });
-    notify(shapes.sort((a, b) => a.order - b.order || (a.id < b.id ? -1 : 1)));
+        rows.set(id, s);
+      else rows.delete(id);
+    }
+    notify(
+      [...rows.values()].sort(
+        (a, b) => a.order - b.order || (a.id < b.id ? -1 : 1),
+      ),
+    );
   });
   return {
     add(items: Shape[]) {
