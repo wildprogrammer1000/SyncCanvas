@@ -35,7 +35,7 @@ import {
   Crown,
 } from "lucide-react";
 import { Invitations } from "./invitations";
-import { labels } from "./geometry";
+import { angleLabel, labels } from "./geometry";
 import { mountBoard, colors, initial, type Tool } from "./board";
 
 const roles = { 소유자: Crown, 편집자: PenLine, 열람자: Eye };
@@ -593,9 +593,7 @@ export function Editor({
                     <span>Y {Math.round(item.y)}</span>
                     <span>W {Math.round(item.w)}</span>
                     <span>H {Math.round(item.h)}</span>
-                    <span>
-                      회전 {Math.round((item.angle * 180) / Math.PI) % 360}°
-                    </span>
+                    <span>회전 {angleLabel(item.angle)}</span>
                   </div>
                 </>
               )}

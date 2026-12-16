@@ -942,3 +942,23 @@ header > b {
   color: var(--accent);
   background: #f1efff;
 }
+
+.rotation-angle {
+  position: absolute;
+  z-index: 3;
+  pointer-events: none;
+  translate: -50% calc(-100% - 14px);
+  min-width: 54px;
+  text-align: center;
+  background: #4633da;
+  color: white;
+  font:
+    600 13px/26px system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  border-radius: 8px;
+  box-shadow: 0 2px 6px #211a5333;
+}
+.rotation-angle.below {
+  translate: -50% 14px;
+}

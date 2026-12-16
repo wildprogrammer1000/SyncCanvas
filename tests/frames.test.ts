@@ -76,12 +76,26 @@ test("글꼴·반경·불투명도, 프레임 복제와 해제, 회전 스냅 �
     await number("불투명도 (%)", 55);
     await number("모서리 반경 (px)", 18);
     const box = (await canvas.boundingBox())!;
+    const badge = p.locator(".rotation-angle");
+    await p.mouse.move(box.x + 320, box.y + 254);
+    await p.mouse.down();
+    expect(await badge.innerText()).toBe("0°");
+    await p.mouse.move(box.x + 353, box.y + 258);
+    expect(await badge.innerText()).toBe("28°");
+    await p.keyboard.press("Escape");
+    expect(await badge.isVisible()).toBe(false);
+    await p.mouse.up();
     for (const key of ["Control", "Alt"]) {
       await p.keyboard.down(key);
       await p.mouse.move(box.x + 320, box.y + 254);
       await p.mouse.down();
       await p.mouse.move(box.x + 353, box.y + 258, { steps: 4 });
+      expect(await badge.innerText()).toBe("30°");
+      const rect = (await badge.boundingBox())!;
+      expect(rect.x + rect.width / 2).toBeCloseTo(box.x + 353, 0);
+      expect(rect.y + rect.height).toBeLessThan(box.y + 258);
       await p.mouse.up();
+      expect(await badge.isVisible()).toBe(false);
       await p.keyboard.up(key);
       await p.getByText("회전 30°", { exact: true }).waitFor();
       await p.keyboard.press("Control+z");
