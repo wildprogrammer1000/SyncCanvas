@@ -1,3 +1,4 @@
+import { resizeTree } from "./constraints";
 import { IndexeddbPersistence } from "y-indexeddb";
 import { offlineName, prepareShell } from "./offline";
 import { selectable } from "./clipping";
@@ -652,7 +653,7 @@ export function mountBoard(
       const item = pick(start, e.ctrlKey || e.metaKey);
       if (handle) {
         kind = handle.u ? "resize" : "rotate";
-        base = handle.u ? [one!] : subtree();
+        base = subtree();
       } else if (item) {
         const selected =
           !e.shiftKey && previous.includes(item.id)
@@ -743,7 +744,11 @@ export function mountBoard(
         }
         break;
       case "resize":
-        g.preview = [resizeShape(s, end, g.handle!.u, g.handle!.v)];
+        g.preview = resizeTree(
+          g.base,
+          resizeShape(s, end, g.handle!.u, g.handle!.v),
+          s.type === "frame" && (e.ctrlKey || e.metaKey),
+        );
         break;
       case "rotate":
         g.preview = rotateItems(
@@ -1230,7 +1235,7 @@ export function mountBoard(
         h,
         ...absolute(box, (w - box.w) / 2, (h - box.h) / 2),
       };
-      store.change(before, [next, ...before.slice(1)]);
+      store.change(before, resizeTree(before, next));
     },
     style(patch: Partial<Omit<Shape, "id" | "type" | "parent" | "order">>) {
       if (!writable() || drag || input) return;

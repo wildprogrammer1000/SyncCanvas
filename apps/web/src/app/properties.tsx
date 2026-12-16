@@ -1,7 +1,7 @@
 import { container, descendants } from "./frames";
 import { Frame, Ungroup } from "lucide-react";
 import type { mountBoard } from "./board";
-import { fonts, corner, type Shape } from "./geometry";
+import { type Constraint, fonts, corner, type Shape } from "./geometry";
 
 function Numeric({
   label,
@@ -72,10 +72,35 @@ export function Properties({
       ? [{ id: s.id, index: i + 1 }]
       : [],
   );
+  const parent = all.find((s) => s.id === first.parent);
   const single = items.length === 1;
   const font = first.font ?? "system";
   return (
     <div className="shape-fields">
+      {siblings &&
+        parent?.type === "frame" &&
+        (!parent.layout || parent.layout === "none") &&
+        (["horizontal", "vertical"] as const).map((axis) => {
+          const x = axis === "horizontal";
+          return (
+            <label key={axis}>
+              {x ? "가로 제약" : "세로 제약"}
+              <select
+                value={first[axis] ?? "start"}
+                onChange={(e) =>
+                  engine.style({ [axis]: e.target.value as Constraint })
+                }
+              >
+                <option value="start">{x ? "왼쪽" : "위쪽"}</option>
+                <option value="end">{x ? "오른쪽" : "아래쪽"}</option>
+                <option value="both">{x ? "좌우 고정" : "상하 고정"}</option>
+                <option value="center">가운데</option>
+                <option value="scale">비율 유지</option>
+              </select>
+            </label>
+          );
+        })}
+
       {single && container(first) && (
         <>
           <label>
