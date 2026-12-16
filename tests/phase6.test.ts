@@ -200,3 +200,118 @@ test("공유 편집 권한 회수 후 오프라인 초안은 업로드되지 않
     await browser.close();
   }
 }, 30000);
+
+test("최종 인수: 아이디 초대 → 권한 전환 → 공동 편집 → 오프라인 병합 → 출력 → 회수", async () => {
+  const owner = await account(),
+    guest = await account();
+  const workspace = "/workspaces/" + (await owner.me()).spaces[0]!.id;
+  await owner.call(workspace + "/demo-checkout", "POST", {
+    plan: "team",
+    annual: false,
+  });
+  const { id } = await owner.call(workspace + "/boards", "POST", {
+    name: "SyncCanvas · 협업 시연",
+  });
+  const board = "/boards/" + id,
+    share = board + "/sharing",
+    username = guest.username;
+  const { token } = await owner.call(share, "PATCH", {
+    type: "enabled",
+    value: true,
+  });
+  await guest.call(board, "GET", undefined, 404);
+  await owner.call(share, "PATCH", { type: "invite", username });
+  const evidence = process.env.P8_EVIDENCE;
+  const browser = await chromium.launch({ channel: "chrome" });
+  try {
+    const size = { width: 1360, height: 800 };
+    const a = await browser.newPage({ viewport: size }),
+      b = await browser.newPage({
+        viewport: size,
+        recordVideo: evidence ? { dir: evidence, size } : undefined,
+      });
+    const caption = async (label: string) => {
+      if (!evidence) return;
+      await b.evaluate((text) => {
+        const el =
+          document.getElementById("step") || document.createElement("div");
+        el.id = "step";
+        el.style.cssText =
+          "position:fixed;top:155px;left:50%;transform:translateX(-50%);padding:12px 22px;border-radius:10px;color:white;background:#25224a;font:600 19px system-ui;z-index:9999;pointer-events:none";
+        el.textContent = text;
+        document.body.append(el);
+      }, label);
+      await b.waitForTimeout(1800);
+    };
+    const button = (p: Page, name: string) =>
+      p.getByRole("button", { name, exact: true });
+    const layers = async (p: Page, n: number) =>
+      expect
+        .poll(() => p.locator(".layers button").count(), { timeout: 9000 })
+        .toBe(n);
+    const add = async (p: Page, name: string, x: number) => {
+      await button(p, name + " 추가").click();
+      await p.locator("canvas").click({ position: { x, y: 290 } });
+    };
+    for (const p of [a, b]) {
+      p.setDefaultTimeout(10000);
+      await p.addInitScript(
+        (t) => sessionStorage.setItem("sync.session", t),
+        p === a ? owner.token : guest.token,
+      );
+      await p.goto(
+        "http://127.0.0.1:3100/" +
+          (p === a ? "?board=" + id : "?join=1#share=" + token),
+      );
+      await p.getByText("실시간 연결됨").waitFor();
+    }
+    await add(a, "사각형", 330);
+    await layers(b, 1);
+    expect(await button(b, "원 추가").isDisabled()).toBe(true);
+    await caption(
+      "01   아이디로 초대받은 열람자 · 소유자의 편집을 실시간으로 확인",
+    );
+    await owner.call(share, "PATCH", {
+      type: "permission",
+      username,
+      role: "EDITOR",
+    });
+    await expect
+      .poll(() => button(b, "원 추가").isEnabled(), { timeout: 8000 })
+      .toBe(true);
+    await b.getByText("실시간 연결됨").waitFor();
+    await add(b, "원", 520);
+    await layers(a, 2);
+    await b.getByText("저장 완료").waitFor();
+    await caption("02   편집 권한 부여 · 두 브라우저에서 같은 보드 편집");
+    await b.context().setOffline(true);
+    await b.getByText("오프라인 편집 가능").waitFor();
+    await add(b, "사각형", 710);
+    await b.getByText(/미전송 변경 있음/).waitFor();
+    await add(a, "원", 900);
+    await layers(a, 3);
+    await layers(b, 3);
+    await caption("03   연결 중단 · 각 브라우저에서 서로 다른 도형 추가");
+    await b.context().setOffline(false);
+    await layers(a, 4);
+    await layers(b, 4);
+    await b.getByText("저장 완료").waitFor();
+    await caption("04   재연결 · 양쪽 변경을 병합하고 서버 저장 확인");
+    await button(b, "내보내기").click();
+    await caption("05   병합된 보드를 PNG로 내보내기");
+    const file = b.waitForEvent("download");
+    await button(b, "PNG 저장").click();
+    const bytes = await (
+      await import("node:fs/promises")
+    ).readFile(await (await file).path());
+    expect(bytes.toString("ascii", 1, 4)).toBe("PNG");
+    await owner.call(share, "PATCH", { type: "remove", username });
+    await guest.call(board, "GET", undefined, 404);
+    await b.locator("canvas").waitFor({ state: "detached" });
+    await caption("06   초대 취소 · 공유 보드 접근 종료");
+    await b.context().close();
+    if (evidence) await b.video()!.saveAs(evidence + "/acceptance.webm");
+  } finally {
+    await browser.close();
+  }
+}, 55000);
