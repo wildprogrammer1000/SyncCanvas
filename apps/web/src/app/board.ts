@@ -9,6 +9,7 @@ import {
   type Guides,
 } from "./arrange";
 import { boardAssets } from "./assets";
+import { reviews, type Review } from "./reviews";
 import { localHistory, matchesReceipt } from "./history";
 import { presence, type Person } from "./presence";
 import * as Y from "yjs";
@@ -44,6 +45,7 @@ type Panel = {
   localWriting: boolean;
   unsent: boolean;
   localError: boolean;
+  notes: Review[];
   assetError: boolean;
   canUndo: boolean;
   canRedo: boolean;
@@ -64,6 +66,7 @@ export const initial: Panel = {
   localWriting: false,
   unsent: false,
   localError: false,
+  notes: [],
   assetError: false,
   canUndo: false,
   canRedo: false,
@@ -131,6 +134,7 @@ export function mountBoard(
     () => publish({ assetError: true }),
     cache,
   );
+  const comments = reviews(doc, (notes) => publish({ notes, save: "pending" }));
   const store = objectStore(doc, (items) => {
     if (drag?.base.length && ["resize", "rotate", "move"].includes(drag.kind)) {
       const ids = new Set(items.map((s) => s.id));
@@ -826,7 +830,31 @@ export function mountBoard(
       setTool("select");
       publish({ selected: selection(id, shift) });
     },
+    locate(id: string) {
+      const item = panel.items.find((s) => s.id === id);
+      if (!item) return;
+      setTool("select");
+      stop();
+      const p = center();
+      setView({
+        ...view,
+        x: p.x - item.x * view.zoom,
+        y: p.y - item.y * view.zoom,
+      });
+      publish({ selected: selection(id, false) });
+    },
     organize,
+    comment(objectId: string, text: string) {
+      if (writable() && panel.items.some((s) => s.id === objectId))
+        comments.add(
+          objectId,
+          username || panel.people.find((p) => p.self)?.name || "게스트",
+          text,
+        );
+    },
+    resolve(id: string, value: boolean) {
+      if (writable()) comments.resolve(id, value);
+    },
     retryImages() {
       publish({ assetError: false });
       assets.retry();
