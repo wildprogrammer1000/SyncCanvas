@@ -43,6 +43,7 @@ export const active = () => ({
   expiresAt: { gt: new Date() },
 });
 export const summary = {
+  generation: true,
   id: true,
   name: true,
   folderId: true,
@@ -130,6 +131,7 @@ export const isDemo = (name: string) =>
 export async function permission(
   hash: string,
   id: string,
+  generation?: number,
 ) {
   if (hash.startsWith("share:")) {
     const link = await db.boardShare.findUnique({
@@ -138,7 +140,7 @@ export async function permission(
         token: hash.slice(6),
         enabled: true,
         publicAccess: true,
-        board: { archived: false, workspace: { deletedAt: null } },
+        board: { generation, archived: false, workspace: { deletedAt: null } },
       },
       select: {
         role: true,
@@ -151,7 +153,8 @@ export async function permission(
   const { userId } = await session(hash);
   const board = await access(userId, id);
   if (
-    board.archived
+    board.archived ||
+    (generation !== undefined && board.generation !== generation)
   )
     throw new NotFoundException();
   return board.role;

@@ -9,12 +9,38 @@ import {
 import * as Y from "yjs";
 import { db, credential, isDemo, permission } from "./access";
 
+export const restoring = new Map<string, Promise<void>>();
+export function room(id: string, generation: number) {
+  return generation ? id + "~" + generation : id;
+}
+function address(name: string) {
+  const [id, suffix] = name.split("~");
+  const generation = Number(suffix ?? 0);
+  if (
+    !id ||
+    !Number.isSafeInteger(generation) ||
+    generation < 0 ||
+    room(id, generation) !== name
+  )
+    throw Error("Invalid room");
+  return { id, generation };
+}
+async function authorize(hash: string, name: string) {
+  const { id, generation } = address(name);
+  // A cursor or heartbeat during restore must not masquerade as a revocation.
+  // Wait for commit/rollback, then re-check the generation before applying anything.
+  while (true) {
+    const barrier = restoring.get(name);
+    if (barrier) await barrier;
+    const role = await permission(hash, id, generation);
+    if (!restoring.has(name)) return role;
+  }
+}
 async function check(connection: Connection) {
   const { hash, role } = connection.context;
   if (isDemo(connection.document.name)) return true;
   try {
-    if ((await permission(hash, connection.document.name)) === role)
-      return true;
+    if ((await authorize(hash, connection.document.name)) === role) return true;
   } catch {
     /* No access while the session or grant cannot be verified. */
   }
@@ -32,7 +58,7 @@ function receipt(document: Document) {
   );
 }
 async function persist(document: Document) {
-  const id = document.name,
+  const { id, generation } = address(document.name),
     state = Buffer.from(Y.encodeStateAsUpdate(document)),
     ack = receipt(document);
   try {
@@ -42,11 +68,22 @@ async function persist(document: Document) {
         create: { id, state },
         update: { state },
       });
-    else await db.board.update({ where: { id }, data: { state } });
+    else if (
+      !(
+        await db.board.updateMany({
+          where: { id, generation },
+          data: { state },
+        })
+      ).count
+    )
+      return;
     receipts.set(document, ack);
     document.broadcastStateless(ack);
   } catch (error) {
-    console.error("Board persistence failed", id, error);
+    console.error(
+      "Board persistence failed",
+      error instanceof Error ? error.name : "unknown",
+    );
     receipts.set(document, "save-failed");
     document.broadcastStateless("save-failed");
   }
@@ -71,9 +108,11 @@ export const server = new Server({
   port: 4101,
   async onAuthenticate({ documentName, token, connectionConfig }) {
     if (isDemo(documentName)) return {};
-    const hash = credential(token);
+    const editing = token.startsWith("edit:");
+    const hash = credential(editing ? token.slice(5) : token);
     try {
-      const role = await permission(hash, documentName);
+      const role = await authorize(hash, documentName);
+      if (editing && role === "VIEWER") throw Error("Read only");
       connectionConfig.readOnly = role === "VIEWER";
       return { hash, role };
     } catch {
@@ -92,12 +131,14 @@ export const server = new Server({
 
     if (!(await check(connection))) throw new Error("Access denied");
   },
-  async onLoadDocument({ documentName: id, document }) {
-    const board = await db.board.findUnique({ where: { id } });
+  async onLoadDocument({ documentName, document }) {
+    const { id, generation } = address(documentName);
+    const board = await db.board.findUnique({ where: { id, generation } });
+    if (!board && !isDemo(id)) throw Error("Old room");
     if (board) Y.applyUpdate(document, board.state);
     if (board && migratePoints(document))
-      await db.board.update({
-        where: { id },
+      await db.board.updateMany({
+        where: { id, generation },
         data: { state: Buffer.from(Y.encodeStateAsUpdate(document)) },
       });
     if (board) receipts.set(document, receipt(document));
@@ -109,9 +150,15 @@ export const server = new Server({
 export async function recheck(boardId?: string) {
   const tasks: Promise<boolean>[] = [];
   for (const [id, doc] of server.hocuspocus.documents) {
-    if (isDemo(id) || (boardId && boardId !== id)) continue;
-    for (const connection of doc.getConnections())
+    if (
+      isDemo(id) ||
+      restoring.has(id) ||
+      (boardId && boardId !== address(id).id)
+    )
+      continue;
+    for (const connection of doc.getConnections()) {
       tasks.push(check(connection));
+    }
   }
   await Promise.all(tasks);
 }
