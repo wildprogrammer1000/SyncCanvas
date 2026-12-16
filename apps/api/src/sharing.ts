@@ -19,6 +19,7 @@ import { recheck } from "./collaboration";
 const role = z.enum(["EDITOR", "VIEWER"]);
 const username = z.string().trim().toLowerCase().min(1).max(254);
 const action = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("rotate") }),
   z.object({ type: z.literal("enabled"), value: z.boolean() }),
   z.object({ type: z.literal("public"), value: z.boolean() }),
   z.object({ type: z.literal("role"), role }),
@@ -86,13 +87,27 @@ export class SharingController {
         await tx.boardShare.upsert({
           where,
           create: { boardId: id, token: secret(), enabled: data.value },
-          update: { enabled: data.value },
+          update: {
+            enabled: data.value,
+            ...(!data.value ? { token: secret() } : {}),
+          },
         });
+        if (!data.value)
+          await tx.shareRecipient.deleteMany({
+            where: { boardId: id, invited: false },
+          });
         return;
       }
       const share = await tx.boardShare.findUnique({ where });
       if (!share?.enabled)
         throw new ConflictException("공유 링크를 먼저 활성화하세요.");
+      if (data.type === "rotate") {
+        await tx.boardShare.update({ where, data: { token: secret() } });
+        await tx.shareRecipient.deleteMany({
+          where: { boardId: id, invited: false },
+        });
+        return;
+      }
       if (data.type === "public") {
         await tx.boardShare.update({
           where,
@@ -182,10 +197,18 @@ export class SharingController {
     const { userId, user, expiresAt } = await identity(header);
     if (share.publicAccess) {
       const key = { userId, boardId: board.id };
-      await db.shareRecipient.upsert({
-        where: { boardId_userId: key },
-        create: { ...key, invited: false },
-        update: {},
+      await db.$transaction(async (tx) => {
+        // Serialize join and rotation so a stale link cannot recreate a grant.
+        const valid = await tx.$queryRaw<
+          { boardId: string }[]
+        >`SELECT "boardId" FROM "BoardShare" WHERE "boardId"=${board.id} AND token=${token} AND enabled AND "publicAccess" FOR UPDATE`;
+        if (!valid.length)
+          throw new NotFoundException("사용할 수 없는 공유 링크입니다.");
+        await tx.shareRecipient.upsert({
+          where: { boardId_userId: key },
+          create: { ...key, invited: false },
+          update: {},
+        });
       });
     }
     return {

@@ -53,7 +53,15 @@ dialog:has(.share-settings) {
   transform: translateX(19px);
 }
 .share-url {
-  margin: 10px 0 20px;
+  margin: 10px 0 6px;
+}
+.renew-link {
+  margin-bottom: 18px;
+  color: #55546e;
+}
+.renew-link small {
+  display: block;
+  margin-top: 4px;
 }
 .share-url input {
   background: #f7f7fc;
