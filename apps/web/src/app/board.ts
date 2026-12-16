@@ -782,6 +782,21 @@ export function mountBoard(
     }
     canvas.focus();
   }
+  function reveal(item: Shape) {
+    const p = screen(view, item),
+      mid = center();
+    if (
+      Math.abs(p.x - mid.x) < mid.x - 20 &&
+      Math.abs(p.y - mid.y) < mid.y - 20
+    )
+      return;
+    stop();
+    setView({
+      ...view,
+      x: mid.x - item.x * view.zoom,
+      y: mid.y - item.y * view.zoom,
+    });
+  }
   function key(e: KeyboardEvent) {
     if (e.code === "Space" && e.type === "keyup") {
       space = false;
@@ -814,6 +829,27 @@ export function mountBoard(
       return;
     }
     const mod = e.metaKey || e.ctrlKey;
+    if (
+      !mod &&
+      !e.altKey &&
+      e.target === canvas &&
+      !drag &&
+      panel.selected.length &&
+      writable()
+    ) {
+      const step = e.shiftKey ? 10 : 1;
+      const dx =
+        e.key === "ArrowLeft" ? -step : e.key === "ArrowRight" ? step : 0;
+      const dy = e.key === "ArrowUp" ? -step : e.key === "ArrowDown" ? step : 0;
+      if (dx || dy) {
+        e.preventDefault();
+        const before = chosen();
+        const after = before.map((s) => ({ ...s, x: s.x + dx, y: s.y + dy }));
+        store.change(before, after);
+        if (after.length === 1) reveal(after[0]!);
+        return;
+      }
+    }
     if (mod && (e.code === "KeyZ" || e.code === "KeyY")) {
       e.preventDefault();
       undo(e.shiftKey || e.code === "KeyY");
@@ -886,9 +922,13 @@ export function mountBoard(
     action,
     fitAll,
     zoom,
-    select(id: string, shift: boolean) {
+    select(id: string, shift: boolean, keyboard = false) {
       setTool("select");
       publish({ selected: selection(id, shift) });
+      if (keyboard) {
+        const item = panel.items.find((s) => s.id === id);
+        if (item) reveal(item);
+      }
     },
     locate(id: string) {
       const item = panel.items.find((s) => s.id === id);
