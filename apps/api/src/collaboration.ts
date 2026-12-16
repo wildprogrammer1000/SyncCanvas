@@ -67,7 +67,7 @@ export const server = new Server({
       });
     }
   },
-  address: "127.0.0.1",
+  address: process.env.BIND_ADDRESS || "127.0.0.1",
   port: 4101,
   async onAuthenticate({ documentName, token, connectionConfig }) {
     if (isDemo(documentName)) return {};

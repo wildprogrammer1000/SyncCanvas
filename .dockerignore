@@ -1,0 +1,14 @@
+**
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig.json
+!apps/api/package.json
+!apps/api/tsconfig.json
+!apps/api/prisma/**
+!apps/api/src/**
+!apps/web/package.json
+!apps/web/tsconfig.json
+!apps/web/*.mjs
+!apps/web/src/**
+!apps/web/public/**

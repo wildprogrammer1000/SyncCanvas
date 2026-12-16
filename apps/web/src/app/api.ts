@@ -47,15 +47,18 @@ export async function request<T>(
   data?: unknown,
 ): Promise<T> {
   const token = sessionStorage.getItem(sessionKey);
-  const response = await fetch("http://127.0.0.1:4100" + path, {
-    method,
-    headers: {
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: "Bearer " + token } : {}),
+  const response = await fetch(
+    (process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:4100") + path,
+    {
+      method,
+      headers: {
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: "Bearer " + token } : {}),
+      },
+      body: JSON.stringify(data),
+      cache: "no-store",
     },
-    body: JSON.stringify(data),
-    cache: "no-store",
-  });
+  );
   const body = await response.json();
   if (!response.ok) {
     if (response.status === 401 && token && path !== "/login") {

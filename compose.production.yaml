@@ -1,0 +1,73 @@
+name: synccanvas
+x-service: &service
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: { max-size: "5m", max-file: "2" }
+services:
+  db:
+    <<: *service
+    image: postgres:16-alpine
+    mem_limit: 180m
+    command: ["postgres", "-c", "shared_buffers=32MB", "-c", "max_connections=30"]
+    environment:
+      POSTGRES_DB: synccanvas
+      POSTGRES_USER: synccanvas
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?required}
+    volumes: ["data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U synccanvas -d synccanvas"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+  redis:
+    <<: *service
+    image: redis:7-alpine
+    mem_limit: 48m
+    command: ["redis-server", "--maxmemory", "16mb", "--save", ""]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  api:
+    <<: *service
+    image: ${APP_IMAGE:?required}
+    working_dir: /api/apps/api
+    command: ["node", "dist/main.js"]
+    mem_limit: 240m
+    ports: ["127.0.0.1:14100:4100", "127.0.0.1:14101:4101"]
+    environment:
+      BIND_ADDRESS: 0.0.0.0
+      PORT: "4100"
+      SITE_URL: https://synccanvas.seungjuh.com
+      DATABASE_URL: postgresql://synccanvas:${DB_PASSWORD}@db:5432/synccanvas?connection_limit=5
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4100/health').then(r=>process.exit(r.ok?0:1))"]
+      interval: 30s
+      start_period: 20s
+      start_interval: 3s
+      timeout: 5s
+      retries: 3
+  web:
+    <<: *service
+    image: ${APP_IMAGE:?required}
+    mem_limit: 220m
+    environment:
+      HOSTNAME: 0.0.0.0
+      PORT: "3100"
+      SITE_URL: https://synccanvas.seungjuh.com
+    ports: ["127.0.0.1:13100:3100"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3100/').then(r=>process.exit(r.ok?0:1))"]
+      interval: 30s
+      start_period: 20s
+      start_interval: 3s
+      timeout: 5s
+      retries: 3
+volumes:
+  data:
