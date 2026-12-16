@@ -1,0 +1,705 @@
+import { localHistory, matchesReceipt } from "./history";
+import { presence, type Person } from "./presence";
+import * as Y from "yjs";
+import { HocuspocusProvider } from "@hocuspocus/provider";
+import {
+  type Shape,
+  type Kind,
+  type Point,
+  type View,
+  fit,
+  handles,
+  hit,
+  origin,
+  turn,
+  resizeShape,
+  screen,
+  world,
+  zoomAt,
+} from "./geometry";
+import { font, marquee, paint, prepare } from "./drawing";
+import { objectStore } from "./objects";
+export type Tool = "select" | "pan" | Kind;
+export const colors = [
+  "#6455e9",
+  "#ff815c",
+  "#0da88d",
+  "#287adc",
+  "#e54e83",
+  "#24243c",
+];
+type Panel = {
+  canUndo: boolean;
+  canRedo: boolean;
+  people: Person[];
+  save: "idle" | "pending" | "saved" | "error";
+
+  status: "loading" | "online" | "offline";
+  syncing: boolean;
+  items: Shape[];
+  selected: string[];
+  failed: boolean;
+  simulate: boolean;
+  zoom: number;
+  tool: Tool;
+};
+export const initial: Panel = {
+  canUndo: false,
+  canRedo: false,
+  people: [],
+  save: "idle",
+  status: "loading",
+  syncing: false,
+  items: [],
+  selected: [],
+  failed: false,
+  simulate: false,
+  zoom: 1,
+  tool: "select",
+};
+type Drag = {
+  id: number;
+  kind: Tool | "move" | "rotate" | "resize";
+  view: View;
+  start: Point;
+  end: Point;
+  base: Shape[];
+  previous: string[];
+  handle?: { u: number; v: number };
+  preview: Shape[];
+  shift: boolean;
+};
+export function mountBoard(
+  canvas: HTMLCanvasElement,
+  name: string,
+  editable: boolean,
+  update: (p: Panel) => void,
+  token?: string,
+  denied?: () => void,
+  username?: string,
+) {
+  const doc = new Y.Doc(),
+    ctx = canvas.getContext("2d")!;
+  let peers: ReturnType<typeof presence> | undefined;
+  let panel = initial,
+    view = origin,
+    space = false,
+    drag: Drag | null = null,
+    draft: Shape | null = null,
+    input: HTMLTextAreaElement | null = null,
+    frame = 0,
+    target = 1;
+  const store = objectStore(doc, (items) => {
+    const ids = new Set(items.map((s) => s.id));
+    if (
+      drag?.base.some((s) => !ids.has(s.id)) &&
+      ["resize", "rotate", "move"].includes(drag.kind)
+    )
+      drag = null;
+    publish({
+      items,
+      save: "pending",
+      selected: panel.selected.filter((id) => ids.has(id)),
+    });
+  });
+  const history = localHistory(doc, publish);
+  function undo(redo = false) {
+    if (!writable() || input || drag) return;
+    if (redo) history.redo();
+    else history.undo();
+    canvas.focus();
+  }
+  const writable = () => editable && panel.status === "online" && !panel.failed;
+  const chosen = () => panel.items.filter((s) => panel.selected.includes(s.id));
+  const top = () => (panel.items.at(-1)?.order ?? -1) + 1;
+  function publish(change: Partial<Panel>) {
+    panel = { ...panel, ...change };
+    update(panel);
+    draw();
+  }
+  function draw() {
+    peers?.render(view, panel.items, panel.selected);
+    prepare(canvas, ctx, view);
+    canvas.style.cursor =
+      drag?.kind === "pan"
+        ? "grabbing"
+        : space || panel.tool === "pan"
+          ? "grab"
+          : panel.tool === "select"
+            ? "default"
+            : panel.tool === "text"
+              ? "text"
+              : "crosshair";
+    const pre = new Map(drag?.preview.map((s) => [s.id, s]));
+    const selected = new Set(panel.selected);
+    for (const item of panel.items) {
+      const s = pre.get(item.id) ?? item;
+      pre.delete(item.id);
+      paint(
+        ctx,
+        s,
+        view.zoom,
+        selected.has(s.id),
+        writable() && selected.size === 1,
+      );
+    }
+    for (const s of pre.values()) paint(ctx, s, view.zoom, false, false);
+    if (draft) {
+      ctx.globalAlpha = 0.5;
+      paint(ctx, draft, view.zoom, false, false);
+      ctx.globalAlpha = 1;
+    }
+    if (drag?.kind === "select") marquee(ctx, drag.start, drag.end, view.zoom);
+  }
+  function resize() {
+    canvas.width = Math.round(canvas.clientWidth * devicePixelRatio);
+    canvas.height = Math.round(canvas.clientHeight * devicePixelRatio);
+    draw();
+  }
+  const observer = new ResizeObserver(resize);
+  observer.observe(canvas);
+  window.addEventListener("resize", resize);
+  const provider = new HocuspocusProvider({
+    url: "ws://127.0.0.1:4101",
+    name,
+    document: doc,
+    token: token ?? "",
+    onAuthenticationFailed: () => denied?.(),
+    onStateless: ({ payload }) => {
+      if (payload === "access-changed") denied?.();
+      else if (payload === "save-failed") publish({ save: "error" });
+      else if (matchesReceipt(doc, payload)) publish({ save: "saved" });
+    },
+    onSynced: ({ state }) => {
+      if (state) {
+        publish({ status: "online" });
+        provider.sendStateless("save-status");
+      }
+    },
+    onUnsyncedChanges: ({ number }) => publish({ syncing: number > 0 }),
+    onDisconnect: () => {
+      cancel();
+      finishText(false);
+      publish({ status: "offline", save: "idle" });
+    },
+  });
+  peers = presence(canvas, provider, username, (people) => publish({ people }));
+  peers.render(view, panel.items, panel.selected);
+  function pos(e: MouseEvent) {
+    const r = canvas.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  }
+  const center = () => ({
+    x: canvas.clientWidth / 2,
+    y: canvas.clientHeight / 2,
+  });
+  function stop() {
+    cancelAnimationFrame(frame);
+    frame = 0;
+    target = view.zoom;
+  }
+  function setView(next: View) {
+    view = next;
+    publish({ zoom: view.zoom });
+  }
+  function zoom(scale: number, p = center()) {
+    if (drag || input) return;
+    stop();
+    setView(zoomAt(view, p, scale));
+    target = view.zoom;
+  }
+  function wheel(e: WheelEvent) {
+    e.preventDefault();
+    if (drag || input) return;
+    const p = pos(e),
+      delta =
+        e.deltaY *
+        (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? canvas.clientHeight : 1);
+    target = Math.max(
+      0.01,
+      Math.min(
+        4,
+        (frame ? target : view.zoom) *
+          Math.exp(-delta * (e.ctrlKey ? 0.01 : 0.002)),
+      ),
+    );
+    cancelAnimationFrame(frame);
+    function tick() {
+      const next = view.zoom + (target - view.zoom) * 0.45;
+      const done = Math.abs(next - target) < 0.0005;
+      setView(zoomAt(view, p, done ? target : next));
+      frame = done ? 0 : requestAnimationFrame(tick);
+    }
+    frame = requestAnimationFrame(tick);
+  }
+  function fitAll() {
+    if (drag || input) return;
+    stop();
+    setView(fit(panel.items, canvas.clientWidth, canvas.clientHeight));
+  }
+  function cancel() {
+    if (!drag) {
+      draw();
+      return;
+    }
+    const g = drag;
+    drag = null;
+    view = g.view;
+    publish({
+      selected: g.previous.filter((id) => panel.items.some((s) => s.id === id)),
+    });
+  }
+  function setTool(tool: Tool) {
+    cancel();
+    canvas.focus();
+    publish({
+      tool,
+      selected: tool === "select" || tool === "pan" ? panel.selected : [],
+    });
+  }
+  function create(type: Kind, p: Point): Shape {
+    const order = top();
+    return {
+      id: crypto.randomUUID(),
+      type,
+      ...p,
+      w: type === "circle" ? 64 : 120,
+      h:
+        type === "line"
+          ? 4
+          : type === "text"
+            ? 32
+            : type === "circle"
+              ? 64
+              : 80,
+      angle: 0,
+      order,
+      text: "",
+      color: type === "text" ? "#24243c" : colors[order % 3]!,
+    };
+  }
+  function finishText(save: boolean) {
+    const el = input;
+    if (!el) return;
+    input = null;
+    el.onblur = null;
+    if (save) el.dispatchEvent(new Event("commit"));
+    el.remove();
+    draw();
+  }
+  function edit(s: Shape, fresh = false) {
+    if (!writable() || input) return;
+    stop();
+    const el = (input = document.createElement("textarea"));
+    el.className = "canvas-text";
+    el.setAttribute("aria-label", "텍스트 입력");
+    el.value = s.text;
+    el.wrap = "off";
+    el.placeholder = "텍스트 입력";
+    const p = screen(view, s),
+      z = view.zoom,
+      lh = s.h / s.text.split("\n").length;
+    Object.assign(el.style, {
+      left: p.x - (s.w * z) / 2 + "px",
+      top: p.y - (s.h * z) / 2 + "px",
+      transformOrigin: (s.w * z) / 2 + "px " + (s.h * z) / 2 + "px",
+      transform: "rotate(" + s.angle + "rad)",
+      font: lh * 0.76 * z + "px " + font,
+      lineHeight: lh * z + "px",
+      color: s.color,
+    });
+    function grow() {
+      el.style.width = Math.max(160, s.w * z) + "px";
+      el.style.height = Math.max(30, s.h * z) + "px";
+      el.style.width = el.scrollWidth + 8 + "px";
+      el.style.height = el.scrollHeight + 2 + "px";
+    }
+    el.oninput = grow;
+    el.addEventListener("commit", () => {
+      const text = el.value;
+      if (!writable() || !text.trim() || text === s.text) return;
+      ctx.save();
+      ctx.font = lh * 0.76 + "px " + font;
+      const lines = text.split("\n"),
+        w =
+          lines.reduce(
+            (m, line) => Math.max(m, ctx.measureText(line).width),
+            12,
+          ) + 2,
+        h = lh * lines.length;
+      ctx.restore();
+      const delta = turn((w - s.w) / 2, (h - s.h) / 2, s.angle);
+      const next = {
+        ...s,
+        text,
+        w,
+        h,
+        x: s.x + delta.x,
+        y: s.y + delta.y,
+      };
+      if (fresh) store.add([next]);
+      else store.change([s], [next]);
+      publish({ selected: [s.id], tool: "select" });
+    });
+    el.onkeydown = (e) => {
+      e.stopPropagation();
+      if (e.isComposing || e.keyCode === 229) return;
+      if (e.key === "Escape" || (e.key === "Enter" && !e.shiftKey)) {
+        e.preventDefault();
+        finishText(e.key === "Enter");
+        canvas.focus();
+      }
+    };
+    el.onblur = () => finishText(true);
+    canvas.parentElement!.appendChild(el);
+    grow();
+    el.focus();
+    el.select();
+  }
+  function pick(p: Point) {
+    return panel.items.findLast((s) => hit(s, p, view.zoom));
+  }
+  function down(e: PointerEvent) {
+    if (drag || ![0, 1].includes(e.button) || panel.status !== "online") return;
+    if (input) {
+      finishText(true);
+      canvas.focus();
+      return;
+    }
+    canvas.focus();
+    stop();
+    e.preventDefault();
+    const start = world(view, pos(e)),
+      previous = panel.selected;
+    let kind: Drag["kind"] = space || e.button === 1 ? "pan" : panel.tool;
+    let base: Shape[] = [],
+      handle: Drag["handle"];
+    if (kind === "select") {
+      const one = chosen()[0];
+      if (writable() && one && previous.length === 1)
+        handle = handles(one, view.zoom).find(
+          (h) => Math.hypot(h.x - start.x, h.y - start.y) * view.zoom <= 7,
+        );
+      const item = pick(start);
+      if (handle) {
+        kind = handle.u ? "resize" : "rotate";
+        base = [one!];
+      } else if (item) {
+        const selected = e.shiftKey
+          ? previous.includes(item.id)
+            ? previous.filter((id) => id !== item.id)
+            : [...previous, item.id]
+          : previous.includes(item.id)
+            ? previous
+            : [item.id];
+        publish({ selected });
+        if (!writable() || !selected.includes(item.id)) return;
+        kind = "move";
+        base = chosen();
+      }
+    } else if (kind !== "pan") {
+      if (!writable()) return;
+      if (kind === "text") {
+        edit(create("text", { x: start.x + 60, y: start.y + 16 }), true);
+        return;
+      }
+      base = [create(kind, start)];
+    }
+    drag = {
+      kind,
+      base,
+      handle,
+      id: e.pointerId,
+      previous,
+      start,
+      end: start,
+      view,
+      preview: [],
+      shift: e.shiftKey,
+    };
+    canvas.setPointerCapture(e.pointerId);
+    draw();
+  }
+  function move(e: PointerEvent) {
+    const g = drag;
+    if (!g || g.id !== e.pointerId) return;
+    const end = (g.end = world(g.view, pos(e))),
+      a = g.start,
+      dx = end.x - a.x,
+      dy = end.y - a.y,
+      s = g.base[0]!;
+    const distance = Math.hypot(dx, dy);
+    switch (g.kind) {
+      case "pan":
+        view = {
+          ...g.view,
+          x: g.view.x + dx * view.zoom,
+          y: g.view.y + dy * view.zoom,
+        };
+        break;
+      case "select":
+        break;
+      case "move":
+        g.preview = g.base.map((item) => ({
+          ...item,
+          x: item.x + dx,
+          y: item.y + dy,
+        }));
+        break;
+      case "resize":
+        g.preview = [resizeShape(s, end, g.handle!.u, g.handle!.v)];
+        break;
+      case "rotate":
+        g.preview = [
+          {
+            ...s,
+            angle:
+              s.angle +
+              Math.atan2(end.y - s.y, end.x - s.x) -
+              Math.atan2(a.y - s.y, a.x - s.x),
+          },
+        ];
+        break;
+      default: {
+        const mid = { x: a.x + dx / 2, y: a.y + dy / 2 };
+        g.preview = [
+          distance * view.zoom < 4
+            ? s
+            : g.kind === "line"
+              ? { ...s, ...mid, w: distance, angle: Math.atan2(dy, dx) }
+              : {
+                  ...s,
+                  ...mid,
+                  w: Math.max(4, Math.abs(dx)),
+                  h: Math.max(4, Math.abs(dy)),
+                },
+        ];
+      }
+    }
+    draw();
+  }
+  function up(e: PointerEvent) {
+    if (!drag || drag.id !== e.pointerId) return;
+    move(e);
+    const g = drag;
+    drag = null;
+    const { kind, start: a, end: b, preview } = g;
+    if (kind === "select") {
+      const hits = panel.items
+        .filter(
+          (s) =>
+            s.x >= Math.min(a.x, b.x) &&
+            s.x <= Math.max(a.x, b.x) &&
+            s.y >= Math.min(a.y, b.y) &&
+            s.y <= Math.max(a.y, b.y),
+        )
+        .map((s) => s.id);
+      publish({
+        selected: g.shift ? [...new Set([...g.previous, ...hits])] : hits,
+      });
+    } else if (kind !== "pan" && writable()) {
+      if (kind === "resize" || kind === "rotate" || kind === "move") {
+        if (Math.hypot(a.x - b.x, a.y - b.y) * view.zoom >= 1)
+          store.change(g.base, preview);
+      } else if (panel.simulate && kind === "circle") {
+        draft = preview[0]!;
+        publish({ failed: true, simulate: false });
+      } else store.add(preview);
+    }
+    draw();
+  }
+  function action(kind: "delete" | "duplicate" | "raise" | "lower") {
+    if (!writable() || drag || input) return;
+    const group = chosen();
+    if (!group.length) return;
+    if (kind === "delete") store.remove(panel.selected);
+    else if (kind === "duplicate") {
+      const copies = group.map((s, i) => ({
+        ...s,
+        id: crypto.randomUUID(),
+        x: s.x + 24,
+        y: s.y + 24,
+        order: top() + i,
+      }));
+      store.add(copies);
+      publish({ selected: copies.map((s) => s.id), tool: "select" });
+    } else {
+      const items = [...panel.items],
+        step = kind === "raise" ? 1 : -1;
+      for (const s of step === 1 ? group.reverse() : group) {
+        const i = items.indexOf(s),
+          next = items[i + step];
+        if (next && !panel.selected.includes(next.id)) {
+          items[i] = next;
+          items[i + step] = s;
+        }
+      }
+      store.change(
+        items,
+        items.map((s, order) => ({ ...s, order })),
+      );
+    }
+    canvas.focus();
+  }
+  function key(e: KeyboardEvent) {
+    if (e.code === "Space" && e.type === "keyup") {
+      space = false;
+      draw();
+      return;
+    }
+    if (
+      e.type !== "keydown" ||
+      input ||
+      document.querySelector("dialog[open]") ||
+      e.isComposing ||
+      e.target instanceof HTMLInputElement ||
+      e.target instanceof HTMLSelectElement
+    )
+      return;
+    if (e.key === "Escape") {
+      if (drag) cancel();
+      else publish({ selected: [], tool: "select" });
+      return;
+    }
+    if (
+      e.code === "Space" &&
+      (e.target === canvas || e.target === document.body)
+    ) {
+      e.preventDefault();
+      space = true;
+      draw();
+      return;
+    }
+    const mod = e.metaKey || e.ctrlKey;
+    if (mod && (e.code === "KeyZ" || e.code === "KeyY")) {
+      e.preventDefault();
+      undo(e.shiftKey || e.code === "KeyY");
+      return;
+    }
+    if (mod && e.code === "Digit0") {
+      e.preventDefault();
+      zoom(1);
+    }
+    if (e.shiftKey && e.code === "Digit1") {
+      e.preventDefault();
+      fitAll();
+    }
+    if (mod && e.code === "KeyD") {
+      e.preventDefault();
+      action("duplicate");
+    }
+    if (e.key === "Delete" || e.key === "Backspace") {
+      e.preventDefault();
+      action("delete");
+    }
+  }
+  function blur() {
+    space = false;
+    cancel();
+    draw();
+  }
+  // Safari sends native gesture events instead of Ctrl+wheel for a pinch.
+  let pinchStart = 1;
+  function pinch(e: Event) {
+    e.preventDefault();
+    if (e.type === "gesturestart") {
+      stop();
+      pinchStart = view.zoom;
+      return;
+    }
+    const gesture = e as MouseEvent & { scale: number };
+    if (Number.isFinite(gesture.scale))
+      zoom(pinchStart * gesture.scale, pos(gesture));
+  }
+  canvas.addEventListener("gesturestart", pinch);
+  canvas.addEventListener("gesturechange", pinch);
+  canvas.onpointerdown = down;
+  canvas.onpointermove = move;
+  canvas.onpointerup = up;
+  canvas.onpointercancel = cancel;
+  canvas.onlostpointercapture = cancel;
+  canvas.ondblclick = (e) => {
+    const item = pick(world(view, pos(e)));
+    if (panel.tool === "select" && item?.type === "text") edit(item);
+  };
+  canvas.addEventListener("wheel", wheel, { passive: false });
+  window.addEventListener("keydown", key);
+  window.addEventListener("keyup", key);
+  window.addEventListener("blur", blur);
+  return {
+    setTool,
+    undo,
+    retrySave() {
+      if (writable() && panel.save === "error")
+        provider.sendStateless("retry-save");
+    },
+    action,
+    fitAll,
+    zoom,
+    select(id: string, shift: boolean) {
+      setTool("select");
+      const ids = panel.selected;
+      publish({
+        selected: shift
+          ? ids.includes(id)
+            ? ids.filter((x) => x !== id)
+            : [...ids, id]
+          : [id],
+      });
+    },
+    color(color: string) {
+      if (!writable() || drag) return;
+      const group = chosen();
+      store.change(
+        group,
+        group.map((s) => ({ ...s, color })),
+      );
+    },
+    reset() {
+      cancel();
+      stop();
+      setView(origin);
+    },
+    toggleFailure() {
+      publish({ simulate: !panel.simulate });
+    },
+    retry() {
+      if (!draft || panel.status !== "online" || !editable) return;
+      const p = draft;
+      draft = null;
+      store.add([p]);
+      publish({ failed: false });
+    },
+    discard() {
+      draft = null;
+      publish({ failed: false });
+    },
+    reconnect() {
+      provider.connect();
+    },
+    destroy() {
+      stop();
+      finishText(false);
+      observer.disconnect();
+      window.removeEventListener("resize", resize);
+      window.removeEventListener("keydown", key);
+      window.removeEventListener("keyup", key);
+      window.removeEventListener("blur", blur);
+      canvas.removeEventListener("wheel", wheel);
+      canvas.removeEventListener("gesturestart", pinch);
+      canvas.removeEventListener("gesturechange", pinch);
+      canvas.ondblclick = null;
+      canvas.onpointerdown =
+        canvas.onpointermove =
+        canvas.onpointerup =
+        canvas.onpointercancel =
+        canvas.onlostpointercapture =
+          null;
+      peers?.destroy();
+      peers = undefined;
+      history.destroy();
+      provider.destroy();
+      doc.destroy();
+    },
+  };
+}

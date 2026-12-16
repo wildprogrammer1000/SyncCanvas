@@ -1,0 +1,656 @@
+"use client";
+import { Modal } from "./modal";
+import { useEffect, useRef, useState } from "react";
+import {
+  Undo2,
+  Redo2,
+  Layers,
+  ArrowRight,
+  MousePointer2,
+  Hand,
+  Circle,
+  Scan,
+  Square,
+  Minus,
+  Type,
+  Plus,
+  Maximize,
+  ArrowUp,
+  ArrowDown,
+  Trash2,
+  Share2,
+  ChevronLeft,
+  X,
+  BookOpen,
+  Cloud,
+  LayoutGrid,
+  Copy,
+  Eye,
+  PenLine,
+  Crown,
+} from "lucide-react";
+import { Invitations } from "./invitations";
+import { labels } from "./geometry";
+import { mountBoard, colors, initial, type Tool } from "./board";
+
+const roles = { 소유자: Crown, 편집자: PenLine, 열람자: Eye };
+type Role = keyof typeof roles | "관리자";
+const tools = {
+  select: ["선택", MousePointer2],
+  pan: ["화면 이동", Hand],
+  rect: ["사각형 추가", Square],
+  circle: ["원 추가", Circle],
+  line: ["선 추가", Minus],
+  text: ["텍스트 추가", Type],
+} as const;
+export function Brand() {
+  return (
+    <strong className="brand">
+      <Layers size={27} />
+      SyncCanvas
+    </strong>
+  );
+}
+export function Diagram() {
+  return (
+    <svg viewBox="0 0 440 290" aria-hidden="true">
+      <g fill="none" stroke="#938ad1" strokeWidth="2">
+        <path d="M100 145H175Q188 145 188 132V78Q188 65 201 65H320M188 135V215Q188 228 201 228H320" />
+      </g>
+      <circle cx="100" cy="145" r="46" fill="#6756ed" />
+      <circle cx="320" cy="65" r="36" fill="#ff855f" />
+      <circle cx="320" cy="228" r="36" fill="#13ac90" />
+      <rect
+        x="46"
+        y="91"
+        width="108"
+        height="108"
+        stroke="#6756ed"
+        fill="none"
+        strokeWidth="2"
+      />
+      {[46, 154].flatMap((x) =>
+        [91, 199].map((y) => (
+          <rect
+            key={x + ":" + y}
+            x={x - 4}
+            y={y - 4}
+            width="8"
+            height="8"
+            fill="white"
+            stroke="#6756ed"
+            strokeWidth="2"
+          />
+        )),
+      )}
+      <path
+        d="M132 176l14 43 7-17 19-5Z"
+        fill="#242042"
+        stroke="white"
+        strokeWidth="3"
+      />
+    </svg>
+  );
+}
+export function Demo() {
+  const [role, setRole] = useState<Role | null>(null),
+    [board, setBoard] = useState("");
+  useEffect(() => {
+    function route() {
+      const id = new URLSearchParams(location.search).get("board") || "";
+      setBoard(/^(demo|test-[a-z0-9-]{1,64})$/.test(id) ? id : "");
+    }
+    route();
+    window.addEventListener("popstate", route);
+    return () => window.removeEventListener("popstate", route);
+  }, []);
+  function navigate(id: string) {
+    history.pushState(null, "", id ? "/?board=" + id : "/?demo=1");
+    setBoard(id);
+  }
+  if (!role)
+    return (
+      <main className="landing">
+        <section className="login">
+          <div>
+            <Brand />
+            <a className="back" href="/">
+              계정 로그인으로 돌아가기
+            </a>
+            <h1>{board ? "공유 보드 열기" : "데모 로그인"}</h1>
+            <p>
+              체험할 역할을 선택하세요. 실제 계정 인증 없이
+              <br />
+              같은 보드에 참여할 수 있어요.
+            </p>
+            {Object.entries(roles).map(([name, Icon]) => (
+              <button
+                className="role"
+                key={name}
+                onClick={() => setRole(name as Role)}
+              >
+                <Icon size={18} />
+                {name}로 시작
+                <ArrowRight size={17} />
+              </button>
+            ))}
+          </div>
+          <div className="art dots">
+            <Diagram />
+          </div>
+        </section>
+      </main>
+    );
+  if (!board)
+    return (
+      <>
+        <header>
+          <Brand />
+          <button className="right" onClick={() => setRole(null)}>
+            {role} · 역할 변경
+          </button>
+        </header>
+        <main className="list">
+          <h1>
+            <LayoutGrid /> 내 보드
+          </h1>
+          <button className="card" onClick={() => navigate("demo")}>
+            <div className="dots">
+              <Diagram />
+            </div>
+            <b>
+              데모 보드 <ArrowRight size={17} />
+            </b>
+          </button>
+        </main>
+      </>
+    );
+  return (
+    <Editor
+      key={board}
+      name={board}
+      role={role}
+      leave={() => navigate("")}
+      logout={() => setRole(null)}
+    />
+  );
+}
+export function Editor({
+  username,
+  title,
+  viewerOnlySharing,
+  token,
+  denied,
+  name,
+  role,
+  leave,
+  logout,
+}: {
+  username?: string;
+  title?: string;
+  viewerOnlySharing?: boolean;
+  token?: string;
+  denied?: () => void;
+  name: string;
+  role: Role;
+  leave: () => void;
+  logout: () => void;
+}) {
+  const canvas = useRef<HTMLCanvasElement>(null),
+    engine = useRef<ReturnType<typeof mountBoard> | null>(null);
+  const [panel, setPanel] = useState(initial);
+  const tool = panel.tool;
+  const [modal, show] = useState<
+    "공유 설정" | "편집 규칙" | "권한 만료" | null
+  >(null);
+  const [copy, setCopy] = useState("링크 복사");
+  const editable = role !== "열람자";
+  useEffect(() => {
+    const board = mountBoard(
+      canvas.current!,
+      name,
+      editable,
+      setPanel,
+      token,
+      denied,
+      username,
+    );
+    engine.current = board;
+    return () => board.destroy();
+  }, [name, editable, token, denied, username]);
+  useEffect(() => {
+    if (!panel.failed) return;
+    function warn(e: BeforeUnloadEvent) {
+      e.preventDefault();
+      e.returnValue = true;
+    }
+    const current = location.href;
+    function keepDraft() {
+      if (location.href !== current) history.pushState(null, "", current);
+    }
+    window.addEventListener("popstate", keepDraft, true);
+    window.addEventListener("beforeunload", warn);
+    return () => {
+      window.removeEventListener("popstate", keepDraft, true);
+      window.removeEventListener("beforeunload", warn);
+    };
+  }, [panel.failed]);
+  function choose(t: Tool) {
+    engine.current?.setTool(t);
+  }
+  const online = panel.status === "online",
+    loading = panel.status === "loading",
+    items = panel.items;
+  const item = items.find((s) => s.id === panel.selected[0]);
+  const canChange = editable && online && !panel.failed;
+  const percent = Math.round(panel.zoom * 100);
+  const actions = {
+    duplicate: ["복제", Copy],
+    delete: ["삭제", Trash2],
+    raise: ["앞으로", ArrowUp],
+    lower: ["뒤로", ArrowDown],
+  } as const;
+  return (
+    <main className="workspace">
+      <header>
+        <button aria-label="보드 목록" disabled={panel.failed} onClick={leave}>
+          <ChevronLeft size={18} />
+          <Brand />
+        </button>
+        <b>{title ?? (name === "demo" ? "데모 보드" : "테스트 보드")}</b>
+        <div className="history">
+          <button
+            aria-label="실행 취소"
+            title="실행 취소 (Ctrl/⌘ + Z)"
+            disabled={!canChange || !panel.canUndo}
+            onClick={() => engine.current?.undo()}
+          >
+            <Undo2 size={18} />
+          </button>
+          <button
+            aria-label="다시 실행"
+            title="다시 실행 (Ctrl/⌘ + Shift + Z)"
+            disabled={!canChange || !panel.canRedo}
+            onClick={() => engine.current?.undo(true)}
+          >
+            <Redo2 size={18} />
+          </button>
+        </div>
+        <span className="status" role="status">
+          <Cloud size={17} />
+          {panel.failed
+            ? "저장 실패"
+            : online
+              ? panel.syncing
+                ? "동기화 중"
+                : "실시간 연결됨"
+              : loading
+                ? "연결 중…"
+                : "연결 끊김"}
+          {online &&
+            !panel.failed &&
+            !panel.syncing &&
+            panel.save !== "idle" && (
+              <span className={"save " + panel.save}>
+                {panel.save === "saved"
+                  ? "저장 완료"
+                  : panel.save === "error"
+                    ? "저장 실패"
+                    : "저장 중"}
+              </span>
+            )}
+        </span>
+        <details className="people right">
+          <summary aria-label={"참여자 " + panel.people.length + "명"}>
+            {panel.people.slice(0, 3).map((p) => (
+              <span
+                className="avatar"
+                key={p.id}
+                title={p.name}
+                style={{ background: p.color }}
+              >
+                {p.name.slice(0, 1).toUpperCase()}
+              </span>
+            ))}
+            <span>{panel.people.length}명</span>
+          </summary>
+          <div>
+            <b>참여자</b>
+            {panel.people.map((p) => (
+              <div key={p.id}>
+                <i style={{ background: p.color }} />
+                {p.name}
+                {p.self ? " (나)" : ""}
+              </div>
+            ))}
+          </div>
+        </details>
+        {token ? (
+          <span className="role-name">{role}</span>
+        ) : (
+          <button disabled={panel.failed} onClick={logout}>
+            {role}
+          </button>
+        )}
+        <button onClick={() => show("편집 규칙")}>
+          <BookOpen size={17} />
+          편집 규칙
+        </button>
+        <button className="primary" onClick={() => show("공유 설정")}>
+          <Share2 size={16} />
+          공유
+        </button>
+      </header>
+      <section className="stage dots">
+        <canvas
+          aria-label="공동 편집 캔버스"
+          tabIndex={0}
+          className="dots"
+          ref={canvas}
+        />
+        <nav aria-label="캔버스 도구">
+          {(Object.keys(tools) as Tool[]).map((t) => {
+            const [label, Icon] = tools[t];
+            return (
+              <button
+                key={t}
+                title={label}
+                aria-label={label}
+                aria-pressed={tool === t}
+                disabled={t !== "select" && t !== "pan" && !canChange}
+                onClick={() => choose(t)}
+              >
+                <Icon size={21} />
+              </button>
+            );
+          })}
+          <button
+            title="원점으로"
+            aria-label="원점으로"
+            onClick={() => engine.current?.reset()}
+          >
+            <Scan size={20} />
+          </button>
+        </nav>
+        {!online ? (
+          <div className="notice">
+            {loading ? "보드를 불러오는 중…" : "연결이 끊겨 편집을 멈췄습니다."}
+            <button onClick={() => engine.current?.reconnect()}>
+              다시 연결
+            </button>
+          </div>
+        ) : panel.save === "error" && !panel.failed ? (
+          <div className="notice" role="alert">
+            DB 저장 실패 · 창을 닫지 마세요.
+            {editable && (
+              <button onClick={() => engine.current?.retrySave()}>
+                다시 저장
+              </button>
+            )}
+          </div>
+        ) : panel.failed ? (
+          <div className="notice" role="alert">
+            저장 실패 체험 · 반투명 원은 이 탭에만 있어요.
+            <button onClick={() => engine.current?.retry()}>재시도</button>
+            <button onClick={() => engine.current?.discard()}>버리기</button>
+          </div>
+        ) : panel.simulate ? (
+          <div className="notice">다음 원 추가 시 저장 실패를 체험합니다.</div>
+        ) : (
+          !items.length && (
+            <div className="empty">
+              <b>빈 보드</b>
+              <p>
+                {editable
+                  ? "하단 도구에서 도형이나 텍스트를 선택해 시작하세요."
+                  : "열람 전용 · 편집자가 객체를 추가하면 여기에 표시됩니다."}
+              </p>
+            </div>
+          )
+        )}
+        <dl className="key-guide" aria-label="캔버스 조작 안내">
+          <dt>
+            <kbd>Shift</kbd>
+          </dt>
+          <dd>다중 선택</dd>
+          <dt>
+            <kbd>Wheel</kbd>
+          </dt>
+          <dd>확대·축소</dd>
+          <dt>
+            <kbd>Esc</kbd>
+          </dt>
+          <dd>
+            {tool === "text"
+              ? "텍스트 입력 취소"
+              : tool === "pan"
+                ? "화면 이동 취소"
+                : tool === "select"
+                  ? "드래그 취소 · 선택 해제"
+                  : "도형 그리기 취소"}
+          </dd>
+        </dl>
+        <div className="zoom">
+          <button
+            title="축소"
+            aria-label="축소"
+            onClick={() => engine.current?.zoom(panel.zoom / 2)}
+          >
+            <Minus size={16} />
+          </button>
+          <button
+            title="100%로 복원"
+            aria-label="배율 초기화"
+            onClick={() => engine.current?.zoom(1)}
+          >
+            {percent || "<1"}%
+          </button>
+          <button
+            title="확대"
+            aria-label="확대"
+            onClick={() => engine.current?.zoom(panel.zoom * 2)}
+          >
+            <Plus size={16} />
+          </button>
+          <button
+            title="전체 보기 (Shift + 1)"
+            aria-label="전체 보기"
+            onClick={() => engine.current?.fitAll()}
+          >
+            <Maximize size={16} />
+          </button>
+        </div>
+      </section>
+      <aside>
+        <h2>속성</h2>
+        <div className="info">
+          {!item ? (
+            <p>객체를 선택하면 속성이 표시됩니다.</p>
+          ) : (
+            <>
+              {panel.selected.length > 1 ? (
+                <b>{panel.selected.length}개 선택</b>
+              ) : (
+                <>
+                  <b>{labels[item.type]}</b>
+                  <div className="metrics">
+                    <span>X {Math.round(item.x)}</span>
+                    <span>Y {Math.round(item.y)}</span>
+                    <span>W {Math.round(item.w)}</span>
+                    <span>H {Math.round(item.h)}</span>
+                    <span>
+                      회전 {Math.round((item.angle * 180) / Math.PI) % 360}°
+                    </span>
+                  </div>
+                </>
+              )}
+              {canChange && (
+                <>
+                  <div className="swatches">
+                    {colors.map((color, i) => (
+                      <button
+                        key={color}
+                        title={
+                          ["보라", "주황", "초록", "파랑", "분홍", "먹색"][i]
+                        }
+                        aria-label={
+                          ["보라", "주황", "초록", "파랑", "분홍", "먹색"][i]
+                        }
+                        aria-pressed={item.color === color}
+                        style={{ background: color }}
+                        onClick={() => engine.current?.color(color)}
+                      />
+                    ))}
+                  </div>
+                  <div className="actions">
+                    {(Object.keys(actions) as (keyof typeof actions)[]).map(
+                      (k) => {
+                        const [label, Icon] = actions[k];
+                        return (
+                          <button
+                            key={k}
+                            title={label}
+                            aria-label={label}
+                            onClick={() => engine.current?.action(k)}
+                          >
+                            <Icon size={16} />
+                          </button>
+                        );
+                      },
+                    )}
+                  </div>
+                </>
+              )}
+            </>
+          )}
+        </div>
+        <h2>
+          레이어 <span>{items.length}</span>
+        </h2>
+        <div className="layers">
+          {!items.length && <p>레이어가 없습니다.</p>}
+          {items
+            .map((s, i) => (
+              <button
+                key={s.id}
+                aria-pressed={panel.selected.includes(s.id)}
+                onClick={(e) => engine.current?.select(s.id, e.shiftKey)}
+              >
+                <i style={{ background: s.color }} />
+                <span>
+                  {s.type === "text" ? s.text : labels[s.type] + " " + (i + 1)}
+                </span>
+              </button>
+            ))
+            .reverse()}
+        </div>
+        <footer>
+          {editable ? "편집 가능" : "열람 전용"} · {token ? role : "데모 세션"}
+        </footer>
+      </aside>
+      {modal && (
+        <Modal onDismiss={modal === "권한 만료" ? undefined : () => show(null)}>
+          <h2>
+            {modal}
+            {modal !== "권한 만료" && (
+              <button aria-label="닫기" onClick={() => show(null)}>
+                <X size={18} />
+              </button>
+            )}
+          </h2>
+          {modal === "공유 설정" && token ? (
+            <Invitations
+              viewerOnly={viewerOnlySharing}
+              id={name}
+              owner={role === "소유자" || role === "관리자"}
+            />
+          ) : modal === "공유 설정" ? (
+            <>
+              <p>
+                같은 링크에서 데모 역할을 선택합니다. 실제 접근 권한은 적용되지
+                않습니다.
+              </p>
+              <input
+                readOnly
+                onFocus={(e) => e.target.select()}
+                value={location.href}
+              />
+              <button
+                className="primary"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(location.href);
+                    setCopy("복사됨");
+                  } catch {
+                    setCopy("링크를 직접 복사하세요");
+                  }
+                }}
+              >
+                <Copy size={16} />
+                {copy}
+              </button>
+              <p>
+                소유자 · 편집 및 공유 관리
+                <br />
+                편집자 · 객체 편집 가능
+                <br />
+                열람자 · 선택 및 화면 이동만 가능
+              </p>
+            </>
+          ) : modal === "권한 만료" ? (
+            <>
+              <p>
+                접근 권한이 만료되었습니다. 소유자에게 새 초대를 요청하세요.
+              </p>
+              <button
+                className="primary"
+                onClick={() => {
+                  leave();
+                  logout();
+                }}
+              >
+                로그인으로 돌아가기
+              </button>
+            </>
+          ) : (
+            <>
+              <p>
+                선택 후 모서리로 크기를, 위쪽 핸들로 회전을 조절하세요. 텍스트는
+                더블클릭으로 수정합니다. Shift + Enter는 줄바꿈입니다. Space
+                또는 휠 버튼 드래그로 이동하고 Shift + 1로 전체를 봅니다.
+                Ctrl/Cmd + D는 복제, Delete는 삭제입니다. 동기화는 DB 저장
+                확인과 다릅니다.
+              </p>
+              <b>공동 편집 규칙</b>
+              <p>
+                Ctrl/Cmd + Z는 내 편집만 취소하고 Shift를 더하면 다시
+                실행합니다. 다른 속성은 모두 유지하고 같은 속성은 Yjs 병합
+                결과를 따릅니다. 삭제 후 늦게 도착한 이동은 무시합니다.
+              </p>
+              {editable && (
+                <button
+                  disabled={panel.failed}
+                  onClick={() => {
+                    engine.current?.toggleFailure();
+                    choose("circle");
+                    show(null);
+                  }}
+                >
+                  {panel.simulate ? "실패 체험 취소" : "저장 실패 체험"}
+                </button>
+              )}
+              {!token && (
+                <button
+                  disabled={panel.failed}
+                  onClick={() => show("권한 만료")}
+                >
+                  권한 만료 체험
+                </button>
+              )}
+            </>
+          )}
+        </Modal>
+      )}
+    </main>
+  );
+}
