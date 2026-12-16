@@ -1,4 +1,16 @@
-import type { ReactNode } from "react";
+import { useRef, type MouseEvent, type ReactNode } from "react";
+
+function isBackdrop(event: MouseEvent<HTMLDialogElement>) {
+  if (event.target !== event.currentTarget) return false;
+  const { left, right, top, bottom } =
+    event.currentTarget.getBoundingClientRect();
+  return (
+    event.clientX < left ||
+    event.clientX >= right ||
+    event.clientY < top ||
+    event.clientY >= bottom
+  );
+}
 
 export function Modal({
   children,
@@ -11,6 +23,7 @@ export function Modal({
   label?: string;
   onDismiss?: () => void;
 }) {
+  const startedOutside = useRef(false);
   return (
     <dialog
       className={className}
@@ -21,6 +34,13 @@ export function Modal({
       onCancel={(event) => {
         event.preventDefault();
         onDismiss?.();
+      }}
+      onPointerDownCapture={(event) => {
+        startedOutside.current = isBackdrop(event);
+      }}
+      onClick={(event) => {
+        if (startedOutside.current && isBackdrop(event)) onDismiss?.();
+        startedOutside.current = false;
       }}
     >
       {children}
