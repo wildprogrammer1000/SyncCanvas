@@ -349,7 +349,7 @@ export function ReviewTools({
               {Object.entries({
                 "Shift + 클릭": "다중 선택",
                 "Space + 드래그": "화면 이동",
-                "휠": "확대·축소",
+                "휠 / 두 손가락": "확대·축소",
                 "Shift + 1": "전체 보기",
                 "Ctrl/⌘ + 0": "100% 배율",
                 "Ctrl/⌘ + G": "그룹화",

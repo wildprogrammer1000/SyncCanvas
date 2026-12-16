@@ -256,7 +256,7 @@ export function Editor({
     lower: ["뒤로", ArrowDown],
   } as const;
   return (
-    <main className="workspace">
+    <main className={editable ? "workspace" : "workspace viewing"}>
       <header>
         <button
           aria-label="보드 목록"
