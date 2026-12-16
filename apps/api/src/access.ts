@@ -126,8 +126,7 @@ export async function access(userId: string, id: string, manage = false) {
   };
 }
 export const isDemo = (name: string) =>
-  name === "demo" ||
-  (!process.env.SITE_URL && /^test-[a-z0-9-]{1,64}$/.test(name));
+  !process.env.SITE_URL && /^test-[a-z0-9-]{1,64}$/.test(name);
 export async function permission(
   hash: string,
   id: string,

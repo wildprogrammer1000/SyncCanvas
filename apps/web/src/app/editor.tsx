@@ -1,9 +1,10 @@
 "use client";
 import { LayerList } from "./layers";
+import { request, message } from "./api";
 import { Versions } from "./versions";
 import { Arrange, ReviewTools } from "./review-ui";
 import { Modal } from "./modal";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import {
   Undo2,
   Redo2,
@@ -96,20 +97,47 @@ export function Diagram() {
   );
 }
 export function Demo() {
+  const [busy, setBusy] = useState(false),
+    [error, setError] = useState("");
+  const expired = useCallback(() => {
+    history.replaceState(null, "", "/?demo=1");
+    setBoard("");
+    setError(
+      "체험 기간이 끝났거나 보드를 열 수 없습니다. 새 데모 보드를 시작하세요.",
+    );
+  }, []);
   const [role, setRole] = useState<Role | null>(null),
     [board, setBoard] = useState("");
   useEffect(() => {
     function route() {
       const id = new URLSearchParams(location.search).get("board") || "";
-      setBoard(/^(demo|test-[a-z0-9-]{1,64})$/.test(id) ? id : "");
+      const room = location.hash.match(/^#room=(demo-[\w-]{43})$/)?.[1];
+      setBoard(room ?? (/^test-[a-z0-9-]{1,64}$/.test(id) ? id : ""));
+      setError("");
     }
     route();
     window.addEventListener("popstate", route);
-    return () => window.removeEventListener("popstate", route);
+    window.addEventListener("hashchange", route);
+    return () => {
+      window.removeEventListener("popstate", route);
+      window.removeEventListener("hashchange", route);
+    };
   }, []);
   function navigate(id: string) {
-    history.pushState(null, "", id ? "/?board=" + id : "/?demo=1");
+    history.pushState(null, "", "/?demo=1" + (id ? "#room=" + id : ""));
     setBoard(id);
+  }
+  async function create() {
+    setBusy(true);
+    setError("");
+    try {
+      const { id } = await request<{ id: string }>("/demos", "POST");
+      navigate(id);
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
   }
   if (!role)
     return (
@@ -122,9 +150,11 @@ export function Demo() {
             </a>
             <h1>{board ? "공유 보드 열기" : "데모 로그인"}</h1>
             <p>
-              체험할 역할을 선택하세요. 실제 계정 인증 없이
+              체험할 역할을 선택하세요. 계정 없이 시작하며
               <br />
-              같은 보드에 참여할 수 있어요.
+              {board
+                ? "이 링크를 받은 사람과 함께 작업합니다."
+                : "각 방문자에게 새 보드가 제공됩니다."}
             </p>
             {Object.entries(roles).map(([name, Icon]) => (
               <button
@@ -157,7 +187,12 @@ export function Demo() {
           <h1>
             <LayoutGrid /> 내 보드
           </h1>
-          <button className="card" onClick={() => navigate("demo")}>
+          <p>
+            체험 보드는 생성 2시간 후 자동 삭제됩니다. 공유 링크가 있는 사람은
+            편집할 수 있으니 민감한 정보는 입력하지 마세요.
+          </p>
+          {error && <p role="alert">{error}</p>}
+          <button className="card" disabled={busy} onClick={create}>
             <div className="dots">
               <Diagram />
             </div>
@@ -171,6 +206,10 @@ export function Demo() {
   return (
     <Editor
       key={board}
+      title={
+        board.startsWith("demo-") ? "체험 보드 · 2시간 후 만료" : undefined
+      }
+      denied={expired}
       name={board}
       role={role}
       leave={() => navigate("")}
@@ -469,7 +508,9 @@ export function Editor({
           </div>
         ) : panel.save === "error" && !panel.failed ? (
           <div className="notice" role="alert">
-            DB 저장 실패 · 창을 닫지 마세요.
+            {name.startsWith("demo-")
+              ? "임시 저장 실패 · 객체 수를 줄이고 다시 시도하세요."
+              : "DB 저장 실패 · 창을 닫지 마세요."}
             {editable && (
               <button onClick={() => engine.current?.retrySave()}>
                 다시 저장
@@ -632,8 +673,8 @@ export function Editor({
           ) : modal === "공유 설정" ? (
             <>
               <p>
-                같은 링크에서 데모 역할을 선택합니다. 실제 접근 권한은 적용되지
-                않습니다.
+                링크를 받은 누구나 역할을 선택하고 편집할 수 있습니다. 체험
+                보드는 생성 후 2시간 동안만 유지됩니다.
               </p>
               <input
                 readOnly

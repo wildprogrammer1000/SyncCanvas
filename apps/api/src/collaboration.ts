@@ -1,3 +1,4 @@
+import { isTrial, redis, trialKey, saveTrial } from "./demo";
 import { migratePoints } from "./migrate-points";
 import {
   Server,
@@ -39,6 +40,13 @@ async function authorize(hash: string, name: string) {
 async function check(connection: Connection) {
   const { hash, role } = connection.context;
   if (isDemo(connection.document.name)) return true;
+  if (isTrial(connection.document.name)) {
+    if (Date.now() < connection.context.expiresAt) return true;
+    connection.readOnly = true;
+    connection.sendStateless("demo-expired");
+    connection.close({ code: 4403, reason: "Demo expired" });
+    return false;
+  }
   try {
     if ((await authorize(hash, connection.document.name)) === role) return true;
   } catch {
@@ -62,7 +70,9 @@ async function persist(document: Document) {
     state = Buffer.from(Y.encodeStateAsUpdate(document)),
     ack = receipt(document);
   try {
-    if (isDemo(id))
+    if (isTrial(id)) {
+      if (!(await saveTrial(id, state))) throw Error("Expired demo");
+    } else if (isDemo(id))
       await db.board.upsert({
         where: { id },
         create: { id, state },
@@ -108,6 +118,14 @@ export const server = new Server({
   port: 4101,
   async onAuthenticate({ documentName, token, connectionConfig }) {
     if (isDemo(documentName)) return {};
+    if (isTrial(documentName)) {
+      const now = Date.now(),
+        remaining = await redis.pttl(trialKey(documentName));
+      if (remaining <= 0 || !["trial-edit", "trial-view"].includes(token))
+        throw Error("Demo unavailable");
+      connectionConfig.readOnly = token === "trial-view";
+      return { expiresAt: now + remaining };
+    }
     const editing = token.startsWith("edit:");
     const hash = credential(editing ? token.slice(5) : token);
     try {
@@ -133,6 +151,13 @@ export const server = new Server({
   },
   async onLoadDocument({ documentName, document }) {
     const { id, generation } = address(documentName);
+    if (isTrial(documentName)) {
+      const state = await redis.getBuffer(trialKey(id));
+      if (!state) throw Error("Demo expired");
+      Y.applyUpdate(document, state);
+      receipts.set(document, receipt(document));
+      return;
+    }
     const board = await db.board.findUnique({ where: { id, generation } });
     if (!board && !isDemo(id)) throw Error("Old room");
     if (board) Y.applyUpdate(document, board.state);
@@ -156,7 +181,10 @@ export async function recheck(boardId?: string) {
       (boardId && boardId !== address(id).id)
     )
       continue;
+    const missing =
+      isTrial(id) && !(await redis.exists(trialKey(id)).catch(() => 0));
     for (const connection of doc.getConnections()) {
+      if (missing) connection.context.expiresAt = 0;
       tasks.push(check(connection));
     }
   }
