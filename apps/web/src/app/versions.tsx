@@ -123,6 +123,28 @@ function HistoryDialog({
       select(key);
     }
   }
+  async function removeVersion() {
+    if (
+      !selected ||
+      !manage ||
+      busy ||
+      !window.confirm(
+        "이 버전을 영구 삭제할까요? 현재 보드는 변경되지 않습니다.",
+      )
+    )
+      return;
+    setBusy(true);
+    try {
+      await request(path + "/" + selected, "DELETE");
+      const remaining = list.filter((row) => row.id !== selected);
+      setList(remaining);
+      choose(remaining[0]?.id ?? "");
+    } catch (e) {
+      fail(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
   async function submit(restore = false) {
     setBusy(true);
     fail("");
@@ -172,6 +194,7 @@ function HistoryDialog({
           버전 저장
         </button>
       </form>
+      <small>자동 백업 포함 {list.length} / 30개 · 보드당 최대 32 MiB</small>
       {error && <p role="alert">{error}</p>}
       {list.length ? (
         <div className="version-body">
@@ -204,6 +227,11 @@ function HistoryDialog({
               </>
             ) : (
               !error && "미리보기 불러오는 중…"
+            )}
+            {manage && selected && !confirm && (
+              <button disabled={busy} onClick={removeVersion}>
+                버전 삭제
+              </button>
             )}
             {manage &&
               preview &&
