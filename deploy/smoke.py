@@ -48,5 +48,16 @@ if __name__ == "__main__":
     websocket("https://" + host, 101)
     websocket("https://example.invalid", 403)
     print("HTTPS, database, Redis, WSS and origin checks passed")
-    if not {"connections", "reconnects", "saves", "failures", "saveP95Ms"} <= check("/api/health/metrics").keys():
-        raise RuntimeError("Incomplete metrics")
+    client, response = request("/api/health/metrics")
+    try:
+        if response.status != 404:
+            raise RuntimeError("Metrics should not be public")
+    finally:
+        client.close()
+    client, response = request("/")
+    try:
+        csp = response.getheader("Content-Security-Policy", "")
+        if "frame-ancestors 'none'" not in csp or response.getheader("X-Frame-Options") != "DENY":
+            raise RuntimeError("Missing frame protection")
+    finally:
+        client.close()

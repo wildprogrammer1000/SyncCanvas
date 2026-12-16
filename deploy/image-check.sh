@@ -12,6 +12,6 @@ compose up -d --wait --wait-timeout 100 db redis
 compose run --rm --no-deps api ./node_modules/.bin/prisma migrate deploy
 compose up -d --wait --wait-timeout 100
 curl --max-time 10 -fsS http://127.0.0.1:13100/ -o /dev/null
-curl --max-time 10 -fsS http://127.0.0.1:14100/health/metrics | grep -q '"saveP95Ms"'
+compose exec -T api node -e "fetch('http://127.0.0.1:4100/health/metrics',{signal:AbortSignal.timeout(5000)}).then(async r=>{if(!r.ok)process.exit(1);console.log(await r.text())})" | grep -q '"saveP95Ms"'
 curl --max-time 10 -fsS -X POST http://127.0.0.1:14100/demos | grep -Eq '"id":"demo-[A-Za-z0-9_-]{43}"'
 echo "Release image: migrations, web, API, Redis trial creation passed."
