@@ -1,7 +1,7 @@
 import { automatic } from "./auto-layout";
 import * as Y from "yjs";
 import { project, encodePose, makeFrame } from "./frames";
-import { local, absolute, fonts, type Shape } from "./geometry";
+import { local, absolute, type Shape } from "./geometry";
 export function objectStore(doc: Y.Doc, notify: (items: Shape[]) => void) {
   const objects = doc.getMap<Y.Map<unknown>>("objects");
   // Yjs reports both top-level replacements and nested field edits.
@@ -45,8 +45,7 @@ export function objectStore(doc: Y.Doc, notify: (items: Shape[]) => void) {
             n === undefined || (Number.isFinite(n) && n >= 0 && n <= 10000),
         ) &&
         (s.parent === undefined || typeof s.parent === "string") &&
-        (s.font === undefined ||
-          (typeof s.font === "string" && Object.hasOwn(fonts, s.font))) &&
+        (s.font === undefined || typeof s.font === "string") &&
         (s.opacity === undefined ||
           (Number.isFinite(s.opacity) && s.opacity >= 0 && s.opacity <= 1)) &&
         (s.radius === undefined ||

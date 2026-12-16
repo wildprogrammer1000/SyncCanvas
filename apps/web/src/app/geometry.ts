@@ -3,47 +3,83 @@ export type View = Point & { zoom: number };
 export type Kind =
   "rect" | "circle" | "line" | "text" | "image" | "frame" | "group";
 export const fonts = {
+  noto: ["Noto Sans KR", "'Noto Sans KR', sans-serif"],
+  myeongjo: ["Noto Serif KR", "'Noto Serif KR', 'Noto Sans KR', serif"],
+  code: ["Roboto Mono", "'Roboto Mono', 'Noto Sans KR', monospace"],
   system: ["기본", "system-ui, sans-serif"],
   sans: ["고딕", "Arial, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif"],
   serif: ["명조", "Georgia, 'AppleMyungjo', 'Batang', serif"],
   mono: ["고정폭", "Menlo, Consolas, monospace"],
   cursive: ["손글씨", "'Bradley Hand', 'Comic Sans MS', cursive"],
 } as const;
-export const fontFamily = (s: Shape) => fonts[s.font ?? "system"][1];
-export const corner = (s: Shape) => Math.min(s.radius ?? 0, s.w / 2, s.h / 2);
-export type Shape = Point & {
-  id: string;
-  type: Kind;
-  w: number;
-  h: number;
-  angle: number;
-  order: number;
-  color: string;
-  text: string;
-  group?: string;
-  parent?: string;
-  relative?: boolean;
-  name?: string;
-  hidden?: boolean;
-  locked?: boolean;
-  clip?: boolean;
-  fill?: string;
-  stroke?: boolean;
-  horizontal?: Constraint;
-  vertical?: Constraint;
-  layout?: "none" | "row" | "column" | "grid";
-  gap?: number;
-  padding?: number;
-  columns?: number;
-  wrap?: boolean;
-  align?: "start" | "center" | "end";
-  sizingX?: "fixed" | "hug" | "fill";
-  sizingY?: "fixed" | "hug" | "fill";
-  opacity?: number;
-  radius?: number;
-  font?: keyof typeof fonts;
-  asset?: string;
+export const fontFamily = (s: { font?: string }) =>
+  fonts[
+    (s.font == null
+      ? "system"
+      : Object.hasOwn(fonts, s.font)
+        ? s.font
+        : "noto") as keyof typeof fonts
+  ][1];
+export type Character = {
+  font?: string;
+  size?: number;
+  weight?: number;
+  italic?: boolean;
+  decoration?: "none" | "underline" | "line-through";
+  color?: string;
+  link?: string;
 };
+export type Run = { insert: string; attributes?: Character };
+export type Typography = Character & {
+  line?: number;
+  lineUnit?: "auto" | "px" | "%";
+  tracking?: number;
+  trackingUnit?: "px" | "%";
+  justify?: "left" | "center" | "right" | "justify";
+  valign?: "top" | "middle" | "bottom";
+  box?: "width" | "height" | "fixed";
+  crop?: boolean;
+  indent?: number;
+  paragraph?: number;
+  list?: "none" | "bullet" | "number";
+  limit?: number;
+  styleId?: string;
+};
+export const corner = (s: Shape) => Math.min(s.radius ?? 0, s.w / 2, s.h / 2);
+export type Shape = Point &
+  Typography & {
+    id: string;
+    type: Kind;
+    w: number;
+    h: number;
+    angle: number;
+    order: number;
+    color: string;
+    text: string;
+    group?: string;
+    parent?: string;
+    relative?: boolean;
+    name?: string;
+    hidden?: boolean;
+    locked?: boolean;
+    clip?: boolean;
+    fill?: string;
+    stroke?: boolean;
+    horizontal?: Constraint;
+    vertical?: Constraint;
+    layout?: "none" | "row" | "column" | "grid";
+    gap?: number;
+    padding?: number;
+    columns?: number;
+    wrap?: boolean;
+    align?: "start" | "center" | "end";
+    sizingX?: "fixed" | "hug" | "fill";
+    sizingY?: "fixed" | "hug" | "fill";
+    opacity?: number;
+    radius?: number;
+    runs?: Run[];
+    asset?: string;
+  };
 export type Constraint = "start" | "end" | "both" | "center" | "scale";
 export const labels = {
   group: "그룹",
