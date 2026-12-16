@@ -79,7 +79,9 @@ SyncCanvas는 기술 포트폴리오 시연용입니다. 기존 개인 Lightsail
 - 기능 브랜치와 PR은 CI만 실행합니다. `main` 푸시(병합 포함) 또는 명시적인 `deploy-*` 태그 푸시에서 [워크플로](.github/workflows/ci.yml)가 [운영 이미지](deploy/Dockerfile)를 GHCR에 빌드합니다. 테스트와 이미지 빌드가 모두 성공해야 배포합니다. 태그는 해당 커밋을 운영에 반영하므로 검증된 릴리스에만 사용하세요.
 - 서버의 [운영 Compose](compose.production.yaml)는 프로젝트 이름이 `synccanvas`입니다. 웹·API·협업은 각각 루프백 13100·14100·14101에만 바인딩하고 PostgreSQL과 Redis는 전용 Docker 네트워크에서만 사용합니다. 개발용 Compose와 별개입니다.
 - [Nginx](deploy/nginx.conf)가 HTTPS, /api/, /ws를 처리합니다. Route 53의 A 레코드는 인스턴스 공인 IP를 가리킵니다. 고정 IP가 아니므로 중지 후 재시작 시 IP가 바뀌면 레코드를 갱신하세요. Certbot은 웹루트 /var/www/synccanvas에서 인증하고 갱신 후 Nginx를 다시 로드합니다.
-- 서버 /opt/synccanvas에는 운영 Compose, [배포 스크립트](deploy/release.sh)와 [복귀 함수](deploy/rollout.sh), 임의의 64자리 16진 DB_PASSWORD를 담은 권한 600의 .env를 둡니다. GitHub Secrets의 LIGHTSAIL_DEPLOY_KEY는 해당 스크립트로만 실행을 제한한 전용 키이며 LIGHTSAIL_KNOWN_HOSTS는 서버의 SSH 호스트 키입니다. GHCR 인증에는 실행별 단기 토큰을 사용합니다. 서버 설정 파일 변경 시 이미지만으로 갱신되지 않으므로 별도 반영합니다.
+- 서버 /opt/synccanvas에는 운영 Compose, [배포 스크립트](deploy/release.sh)와 [복귀 함수](deploy/rollout.sh), 임의의 64자리 16진 DB_PASSWORD를 담은 권한 600의 .env를 둡니다. GitHub Secrets의 LIGHTSAIL_DEPLOY_KEY는 해당 스크립트로만 실행을 제한한 전용 키이며 LIGHTSAIL_KNOWN_HOSTS는 서버의 SSH 호스트 키입니다. GHCR 인증에는 실행별 단기 토큰을 사용합니다. [Nginx 반영 스크립트](deploy/nginx-rollout.sh)와 [외부 검사](deploy/smoke.py)도 같은 디렉터리에 둡니다. 호스트 스크립트와 Compose 자체의 변경은 별도 설치가 필요합니다.
+- Nginx 사이트 설정은 운영 이미지에 포함합니다. CI에서 저장소와 이미지의 파일 일치를 검사하고, 서버는 같은 다이제스트에서 설정을 추출합니다. 설정이 바뀌면 기존 파일을 `backups/nginx.previous`로 저장하고 `/etc/nginx/sites-available/synccanvas`만 원자적으로 교체합니다. `nginx -t`와 무중단 reload 후 HTTPS·WSS·보안 헤더·지표 차단을 확인합니다. 서버에서 검사에 실패하면 이전 설정으로 복구하고 이미지 롤백을 시도합니다. 변경이 없으면 reload 없이 검사합니다. Actions의 후속 외부 검사는 별도 확인이며 그 자체로 서버를 롤백하지 않습니다.
+- [격리 테스트](deploy/nginx-drill.sh)는 임시 인증서로 설정 문법과 실패 시 복구를 검증합니다. 설정이 포함되기 전의 이미지는 새 배포 스크립트로 재배포할 수 없으므로 이전 실행 대신 새 커밋을 빌드합니다.
 - 배포는 이미지 다이제스트를 검증하고 Prisma 마이그레이션 후 컨테이너 상태를 확인합니다. 기동 실패 시 직전 이미지로 복구를 시도합니다. DB는 자동으로 되돌리지 않으므로 호환 가능한 마이그레이션을 사용하고 변경 전 백업합니다.
 
 ### 이미지 저장소 · S3와 CloudFront
@@ -111,7 +113,7 @@ docker compose -f compose.production.yaml logs --tail=50 web api
 ### 배포 전 확인
 
 1. 단일 인스턴스의 기존 DB와 이미지 볼륨을 백업합니다. [마이그레이션 0010](apps/api/prisma/migrations/0010_protected_assets/migration.sql)은 파일별 키와 원본 크기를 저장합니다. DB 백업에 복호화 키가 들어 있으므로 접근을 제한하고 S3 객체와 함께 보존합니다. DB만 이전 시점으로 돌리면 백업 이후 이미지 키를 잃을 수 있습니다.
-2. 호스트의 [운영 Compose](compose.production.yaml), [배포 스크립트](deploy/release.sh), [롤백 함수](deploy/rollout.sh)와 [Nginx 설정](deploy/nginx.conf)을 함께 갱신합니다. 운영 prefix 전용 S3 권한을 확인하고 Nginx는 설정 검사 후 다시 로드합니다. main 병합 시 기존 자동 배포가 실행되므로 먼저 호스트 준비를 마칩니다.
+2. 호스트의 [운영 Compose](compose.production.yaml), [배포 스크립트](deploy/release.sh), [롤백 함수](deploy/rollout.sh)와 [Nginx 반영 스크립트](deploy/nginx-rollout.sh), [외부 검사](deploy/smoke.py)를 설치합니다. 운영 prefix 전용 S3 권한을 확인합니다. [Nginx 설정](deploy/nginx.conf)은 이후 이미지와 함께 자동 반영됩니다. main 병합 시 기존 자동 배포가 실행되므로 먼저 호스트 준비를 마칩니다.
 3. 기존 평문 S3 객체는 API가 S3에서 직접 읽습니다. 공용 CloudFront의 서명 설정이나 기존 객체는 코드 배포로 바뀌지 않습니다. 이전 범위는 해당 환경의 서비스 prefix로 한정합니다. 기존 파일을 같은 보드에 다시 업로드해 암호화된 객체와 DB 키를 만들고, 원본 해시와 버전 복원을 확인합니다. 별도 백업 후 이전 평문 객체의 공개 경로를 차단하고 해당 URL의 CloudFront 캐시를 무효화합니다. 다른 서비스의 객체와 배포 설정을 일괄 변경하지 않습니다. 이미 내려받은 사본은 회수할 수 없습니다.
 4. 공개 상태 확인은 /api/health만 사용합니다. [외부 검사](deploy/smoke.py)는 HTTPS/WSS와 지표 차단, 프레임 정책을 점검합니다. 저장 지표는 API 컨테이너 내부에서 조회합니다.
 

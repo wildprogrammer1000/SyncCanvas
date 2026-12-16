@@ -3,6 +3,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export APP_IMAGE="${1:?provide a locally available image}"
+docker run --rm --network none --read-only --cap-drop ALL --user node \
+  --entrypoint cat "$APP_IMAGE" /etc/synccanvas/nginx.conf | cmp - deploy/nginx.conf
 export DB_PASSWORD="$(openssl rand -hex 32)"
 export AWS_ACCESS_KEY_ID='' AWS_SECRET_ACCESS_KEY='' AWS_SESSION_TOKEN=''
 project="sync-image-$(openssl rand -hex 8)"
