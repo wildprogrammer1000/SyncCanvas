@@ -1,13 +1,6 @@
 import { IndexeddbPersistence } from "y-indexeddb";
 import { offlineName, prepareShell } from "./offline";
-import {
-  arrange,
-  expand,
-  snap,
-  units,
-  type Align,
-  type Guides,
-} from "./arrange";
+import { arrange, expand, snap, type Align, type Guides } from "./arrange";
 import { boardAssets } from "./assets";
 import { output } from "./output";
 import { reviews, type Review } from "./reviews";
@@ -21,6 +14,7 @@ import {
   type Point,
   type View,
   fit,
+  fontFamily,
   handles,
   origin,
   turn,
@@ -29,10 +23,11 @@ import {
   world,
   zoomAt,
 } from "./geometry";
-import { font, marquee, paint, prepare } from "./drawing";
+import { descendants, makeFrame, rotateItems } from "./frames";
+import { marquee, paint, prepare } from "./drawing";
 import { drawScene, viewport, pickShape } from "./scene";
 import { objectStore } from "./objects";
-export type Tool = "select" | "pan" | Exclude<Kind, "image">;
+export type Tool = "select" | "pan" | Exclude<Kind, "image" | "frame">;
 export const colors = [
   "#6455e9",
   "#ff815c",
@@ -162,7 +157,9 @@ export function mountBoard(
     const ids = new Set(panel.selected);
     return panel.items.filter((s) => ids.has(s.id));
   };
-  const top = () => (panel.items.at(-1)?.order ?? -1) + 1;
+  const subtree = () => descendants(panel.items, panel.selected);
+  const top = () =>
+    panel.items.reduce((max, s) => Math.max(max, s.order), -1) + 1;
   function publish(change: Partial<Panel>) {
     panel = { ...panel, ...change };
     update(panel);
@@ -453,7 +450,7 @@ export function mountBoard(
       top: p.y - (s.h * z) / 2 + "px",
       transformOrigin: (s.w * z) / 2 + "px " + (s.h * z) / 2 + "px",
       transform: "rotate(" + s.angle + "rad)",
-      font: lh * 0.76 * z + "px " + font,
+      font: lh * 0.76 * z + "px " + fontFamily(s),
       lineHeight: lh * z + "px",
       color: s.color,
     });
@@ -468,7 +465,7 @@ export function mountBoard(
       const text = el.value;
       if (!writable() || !text.trim() || text === s.text) return;
       ctx.save();
-      ctx.font = lh * 0.76 + "px " + font;
+      ctx.font = lh * 0.76 + "px " + fontFamily(s);
       const lines = text.split("\n"),
         w =
           lines.reduce(
@@ -514,7 +511,7 @@ export function mountBoard(
     return shift
       ? prev.includes(id)
         ? prev.filter((x) => !hit.includes(x))
-        : [...prev, ...hit]
+        : expand(panel.items, [...prev, ...hit])
       : hit;
   }
   const fingers = new Map<number, Point>();
@@ -571,7 +568,7 @@ export function mountBoard(
       const item = pick(start);
       if (handle) {
         kind = handle.u ? "resize" : "rotate";
-        base = [one!];
+        base = handle.u ? [one!] : subtree();
       } else if (item) {
         const selected =
           !e.shiftKey && previous.includes(item.id)
@@ -580,7 +577,7 @@ export function mountBoard(
         publish({ selected });
         if (!writable() || !selected.includes(item.id)) return;
         kind = "move";
-        base = chosen();
+        base = subtree();
       }
     } else if (kind !== "pan") {
       if (!writable()) return;
@@ -650,7 +647,7 @@ export function mountBoard(
         }));
         g.guides = undefined;
         if (!e.altKey && distance * view.zoom > 2) {
-          const moving = new Set(panel.selected);
+          const moving = new Set(g.base.map((s) => s.id));
           const result = snap(
             g.preview,
             panel.items.filter((s) => !moving.has(s.id)),
@@ -664,15 +661,13 @@ export function mountBoard(
         g.preview = [resizeShape(s, end, g.handle!.u, g.handle!.v)];
         break;
       case "rotate":
-        g.preview = [
-          {
-            ...s,
-            angle:
-              s.angle +
-              Math.atan2(end.y - s.y, end.x - s.x) -
-              Math.atan2(a.y - s.y, a.x - s.x),
-          },
-        ];
+        g.preview = rotateItems(
+          g.base,
+          s.angle +
+            Math.atan2(end.y - s.y, end.x - s.x) -
+            Math.atan2(a.y - s.y, a.x - s.x),
+          e.ctrlKey || e.altKey,
+        );
         break;
       default: {
         const mid = { x: a.x + dx / 2, y: a.y + dy / 2 };
@@ -738,41 +733,116 @@ export function mountBoard(
     }
     draw();
   }
+  function frameSelection() {
+    if (!writable() || drag || input) return;
+    const items = chosen();
+    if (
+      !items.length ||
+      items.some((s) => (s.parent || "") !== (items[0]!.parent || ""))
+    )
+      return;
+    const box = makeFrame(items);
+    doc.transact(() => {
+      store.add([box]);
+      store.change(
+        items,
+        items.map((s) => ({ ...s, parent: box.id })),
+      );
+    });
+    publish({ selected: [box.id] });
+    canvas.focus();
+  }
+  function unframe() {
+    if (!writable() || drag || input) return;
+    const items = chosen(),
+      box = items[0];
+    if (!box) return;
+    if (items.length === 1 && box.type === "frame") {
+      const kids = panel.items.filter((s) => s.parent === box.id);
+      doc.transact(() => {
+        store.change(
+          kids,
+          kids.map((s) => ({ ...s, parent: box.parent ?? "" })),
+        );
+        store.remove([box.id]);
+      });
+      publish({ selected: kids.map((s) => s.id) });
+    }
+    canvas.focus();
+  }
   function organize(mode: Align | "group" | "ungroup") {
     if (!writable() || drag || input) return;
     const items = chosen();
     if (!items.length) return;
     if (mode === "group" || mode === "ungroup") {
-      if (mode === "group" && items.length < 2) return;
+      if (
+        mode === "group" &&
+        (items.length < 2 ||
+          items.some(
+            (s) =>
+              (s.parent || "") !== (items[0]!.parent || "") ||
+              s.type === "frame",
+          ))
+      )
+        return;
       const group = mode === "group" ? crypto.randomUUID() : "";
       store.change(
         items,
         items.map((s) => ({ ...s, group })),
       );
-    } else store.change(items, arrange(items, mode));
+    } else {
+      const aligned = arrange(items, mode);
+      const offsets = new Map(
+        items.map((s, i) => [
+          s.id,
+          { x: aligned[i]!.x - s.x, y: aligned[i]!.y - s.y },
+        ]),
+      );
+      const before = subtree();
+      store.change(
+        before,
+        before.map((s) => {
+          const delta = offsets.get(s.id) ?? offsets.get(s.parent!)!;
+          offsets.set(s.id, delta);
+          return { ...s, x: s.x + delta.x, y: s.y + delta.y };
+        }),
+      );
+    }
     canvas.focus();
   }
   function action(kind: "delete" | "duplicate" | "raise" | "lower") {
     if (!writable() || drag || input) return;
-    const group = chosen();
+    const group = subtree();
     if (!group.length) return;
-    if (kind === "delete") store.remove(panel.selected);
+    if (kind === "delete") store.remove(group.map((s) => s.id));
     else if (kind === "duplicate") {
       const groups = new Map(
-        units(group).map((items) => [items[0]!.group, crypto.randomUUID()]),
+        [...new Set(group.map((s) => s.group).filter(Boolean))].map((id) => [
+          id,
+          crypto.randomUUID(),
+        ]),
       );
+      const ids = new Map(group.map((s) => [s.id, crypto.randomUUID()]));
+      const firstOrder = top();
       const copies = group.map((s, i) => ({
         ...s,
-        id: crypto.randomUUID(),
+        id: ids.get(s.id)!,
+        parent: ids.get(s.parent ?? "") ?? s.parent ?? "",
         group: s.group ? groups.get(s.group)! : "",
         x: s.x + 24,
         y: s.y + 24,
-        order: top() + i,
+        order: firstOrder + i,
       }));
       store.add(copies);
-      publish({ selected: copies.map((s) => s.id), tool: "select" });
+      publish({
+        selected: panel.selected.map((id) => ids.get(id)!),
+        tool: "select",
+      });
     } else {
-      const items = [...panel.items],
+      const items = panel.items.filter(
+          (s) =>
+            s.parent === group[0]!.parent || (!s.parent && !group[0]!.parent),
+        ),
         step = kind === "raise" ? 1 : -1;
       const selected = new Set(panel.selected);
       for (
@@ -855,7 +925,7 @@ export function mountBoard(
       const dy = e.key === "ArrowUp" ? -step : e.key === "ArrowDown" ? step : 0;
       if (dx || dy) {
         e.preventDefault();
-        const before = chosen();
+        const before = subtree();
         const after = before.map((s) => ({ ...s, x: s.x + dx, y: s.y + dy }));
         store.change(before, after);
         if (after.length === 1) reveal(after[0]!);
@@ -874,6 +944,11 @@ export function mountBoard(
     if (e.shiftKey && e.code === "Digit1") {
       e.preventDefault();
       fitAll();
+    }
+    if (mod && e.altKey && e.code === "KeyG") {
+      e.preventDefault();
+      frameSelection();
+      return;
     }
     if (mod && e.code === "KeyG") {
       e.preventDefault();
@@ -956,6 +1031,39 @@ export function mountBoard(
       publish({ selected: selection(id, false) });
     },
     organize,
+    reparent(parent: string) {
+      if (!writable() || drag || input) return;
+      if (
+        parent &&
+        (!panel.items.some((s) => s.id === parent && s.type === "frame") ||
+          subtree().some((s) => s.id === parent))
+      )
+        return;
+      const items = chosen();
+      store.change(
+        items,
+        items.map((s) => ({ ...s, parent })),
+      );
+      canvas.focus();
+    },
+    frameSelection,
+    unframe,
+    style(patch: Pick<Shape, "font" | "opacity" | "radius">) {
+      if (!writable() || drag || input) return;
+      const items = chosen();
+      store.change(
+        items,
+        items.map((s) => {
+          if (patch.font && s.type !== "text") return s;
+          if (
+            patch.radius !== undefined &&
+            !["rect", "image", "frame"].includes(s.type)
+          )
+            return s;
+          return { ...s, ...patch };
+        }),
+      );
+    },
     comment(objectId: string, text: string) {
       if (writable() && panel.items.some((s) => s.id === objectId))
         comments.add(
@@ -991,7 +1099,7 @@ export function mountBoard(
       publish({ tool: "select", selected: [shape.id] });
     },
     async exportFile(format: "PNG" | "SVG", selected: boolean) {
-      const items = selected ? chosen() : panel.items;
+      const items = selected ? subtree() : panel.items;
       const images = await assets.ready(
         items.flatMap((s) => (s.type === "image" && s.asset ? [s.asset] : [])),
       );

@@ -1,5 +1,6 @@
-import { bounds, type Shape } from "./geometry";
-import { paint, font } from "./drawing";
+import { withOpacity } from "./frames";
+import { fontFamily, corner, bounds, type Shape } from "./geometry";
+import { paint } from "./drawing";
 const ns = "http://www.w3.org/2000/svg";
 function node(tag: string, attrs: Record<string, number | string>) {
   const el = document.createElementNS(ns, tag);
@@ -12,6 +13,8 @@ export async function output(
   format: "PNG" | "SVG",
 ) {
   if (!items.length) throw Error("내보낼 객체가 없습니다.");
+  const parents = new Map<string, number>();
+  items = items.map((s) => withOpacity(s, parents));
   const { l, r, t, b } = bounds(items),
     pad = 16,
     x = Math.floor(l) - pad,
@@ -47,6 +50,7 @@ export async function output(
   svg.append(node("rect", { x, y, width, height, fill: "white" }));
   for (const s of items) {
     const group = node("g", {
+      opacity: s.opacity ?? 1,
       transform:
         "translate(" +
         s.x +
@@ -59,8 +63,19 @@ export async function output(
     const rect = { x: -s.w / 2, y: -s.h / 2, width: s.w, height: s.h };
     const fill = /^#[0-9a-f]{6}$/i.test(s.color) ? s.color : "#24243c";
     switch (s.type) {
+      case "frame":
+        group.append(
+          node("rect", {
+            ...rect,
+            rx: corner(s),
+            fill: "none",
+            stroke: fill,
+            "stroke-width": 1.5,
+          }),
+        );
+        break;
       case "rect":
-        group.append(node("rect", { ...rect, fill }));
+        group.append(node("rect", { ...rect, rx: corner(s), fill }));
         break;
       case "circle":
         group.append(node("ellipse", { rx: s.w / 2, ry: s.h / 2, fill }));
@@ -77,6 +92,13 @@ export async function output(
         );
         break;
       case "image":
+        if (s.radius) {
+          const id = "clip-" + svg.childElementCount;
+          const clip = node("clipPath", { id });
+          clip.append(node("rect", { ...rect, rx: corner(s) }));
+          svg.append(clip);
+          group.setAttribute("clip-path", "url(#" + id + ")");
+        }
         group.append(
           node("image", {
             ...rect,
@@ -88,7 +110,7 @@ export async function output(
       case "text": {
         const lines = s.text.split("\n"),
           lh = s.h / lines.length;
-        ctx.font = lh * 0.76 + "px " + font;
+        ctx.font = lh * 0.76 + "px " + fontFamily(s);
         // SVG's central baseline differs from Canvas "middle" for Korean fonts.
         ctx.textBaseline = "alphabetic";
         const alphabetic = ctx.measureText("가A").actualBoundingBoxAscent;
@@ -100,7 +122,7 @@ export async function output(
             y: rect.y + (i + 0.5) * lh,
             fill,
             "font-size": lh * 0.76,
-            "font-family": font,
+            "font-family": fontFamily(s),
             dy,
             style: "white-space:pre",
           });
