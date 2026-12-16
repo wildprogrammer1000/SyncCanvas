@@ -10,6 +10,7 @@
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
     "test": "vitest run --maxWorkers=2",
+    "bench:p7": "node apps/web/bench/run.mjs",
     "format": "prettier --write apps/*/src",
     "infra:up": "docker compose up -d --wait",
     "infra:down": "docker compose down",
