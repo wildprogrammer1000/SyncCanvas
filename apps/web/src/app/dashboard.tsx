@@ -1,3 +1,4 @@
+import { clearOffline } from "./offline";
 import { Modal } from "./modal";
 import { useState, useEffect, useRef } from "react";
 import {
@@ -169,11 +170,19 @@ export function Dashboard({ account }: { account: Account }) {
         </button>
         <span>{me.username}</span>
         <button
+          title="이 계정의 기기 내 오프라인 사본도 삭제합니다."
           onClick={async () => {
             try {
               await request("/logout", "POST");
               sessionStorage.removeItem(sessionKey);
               sessionStorage.removeItem("sync.space");
+              try {
+                await clearOffline(me.username);
+              } catch {
+                window.alert(
+                  "로그아웃했습니다. 오프라인 사본이 남아 있을 수 있으니 다른 탭을 닫고 이 사이트의 저장 데이터를 삭제하세요.",
+                );
+              }
               location.replace("/");
             } catch (e) {
               setError(message(e));

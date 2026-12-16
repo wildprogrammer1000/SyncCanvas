@@ -1,5 +1,5 @@
 import { IndexeddbPersistence } from "y-indexeddb";
-import { prepareShell } from "./offline";
+import { offlineName, prepareShell } from "./offline";
 import {
   arrange,
   expand,
@@ -122,7 +122,7 @@ export function mountBoard(
     editable && !!token && !!username && !token.startsWith("share:");
   const cache =
     offline && typeof indexedDB !== "undefined"
-      ? new IndexeddbPersistence("sync:" + username + ":" + room, doc)
+      ? new IndexeddbPersistence(offlineName(username, room), doc)
       : null;
   const failLocal = () => {
     if (!disposed)
@@ -238,6 +238,10 @@ export function mountBoard(
         .then(async () => {
           if (disposed) return;
           cache.db?.addEventListener("abort", failLocal);
+          cache.db?.addEventListener("versionchange", () => {
+            cache.db?.close();
+            if (!disposed) denied?.();
+          });
           const ack = await cache.get("receipt");
           if (disposed) return;
           publish({

@@ -180,7 +180,29 @@ test("세 계정: 폴더·보드 격리, 초대 권한, 회수와 재진입, 보
     await button(owner, "복원").click();
     await button(owner, "디자인").click();
     await button(owner, "수정됨 관리").waitFor();
+    const copies = () =>
+      owner.evaluate(
+        async (user) =>
+          (await indexedDB.databases()).filter((d) =>
+            d.name?.startsWith("sync:" + user + ":"),
+          ).length,
+        addr,
+      );
+    expect(await copies()).toBeGreaterThan(0);
+    await owner.evaluate(() =>
+      localStorage.setItem(
+        "sync.open:other",
+        JSON.stringify({ username: "another_account" }),
+      ),
+    );
     await button(owner, "로그아웃").click();
+    await owner.getByLabel("아이디").waitFor();
+    expect(await copies()).toBe(0);
+    expect(
+      await owner.evaluate(() =>
+        Object.keys(localStorage).filter((key) => key.startsWith("sync.open:")),
+      ),
+    ).toEqual(["sync.open:other"]);
     await owner.getByLabel("아이디").fill(addr);
     await owner.getByLabel("비밀번호").fill(password);
     await button(owner, "로그인").click();
