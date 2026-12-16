@@ -962,3 +962,16 @@ header > b {
 .rotation-angle.below {
   translate: -50% 14px;
 }
+
+.shape-fields input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--accent);
+}
+.shape-fields select {
+  max-width: 124px;
+  width: 52%;
+}
+.shape-fields button:hover {
+  background: #e5e0ff;
+}

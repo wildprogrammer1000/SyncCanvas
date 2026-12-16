@@ -1,4 +1,5 @@
-import { withOpacity } from "./frames";
+import { applyMask, masks, selectable } from "./clipping";
+import { flags, withOpacity } from "./frames";
 import { paint } from "./drawing";
 import { hit, type Shape, type View, type Point } from "./geometry";
 
@@ -41,12 +42,28 @@ export function drawScene(
 ) {
   const pre = new Map(preview?.map((s) => [s.id, s]));
   const parents = new Map<string, number>();
+  const chain = masks(items),
+    { hidden } = flags(items);
   let count = 0;
   for (const item of items) {
     const s = withOpacity(pre.get(item.id) ?? item, parents);
     pre.delete(item.id);
+    if (hidden.has(s.id)) continue;
     const active = selected.has(s.id);
     if (area && !active && !visible(s, area)) continue;
+    if (s.parent) {
+      ctx.save();
+      applyMask(ctx, chain(s));
+    }
+    if (s.type === "frame") {
+      ctx.save();
+      ctx.translate(s.x, s.y);
+      ctx.rotate(s.angle);
+      ctx.font = 12 / v.zoom + "px system-ui";
+      ctx.fillStyle = active ? "#5843d7" : "#5b6077";
+      ctx.fillText(s.name || "프레임", -s.w / 2, -s.h / 2 - 7 / v.zoom);
+      ctx.restore();
+    }
     paint(
       ctx,
       s,
@@ -55,6 +72,7 @@ export function drawScene(
       controls,
       s.type === "image" ? image(s.asset) : undefined,
     );
+    if (s.parent) ctx.restore();
     count++;
   }
   for (const s of pre.values()) paint(ctx, s, v.zoom, false, false);
@@ -64,5 +82,6 @@ export function drawScene(
 // Picking is independent of the visible list: keep the original topmost and
 // zoom-dependent line tolerance, including hits right at the canvas boundary.
 export function pickShape(items: Shape[], p: Point, z: number) {
-  return items.findLast((s) => hit(s, p, z));
+  const allowed = selectable(items);
+  return items.findLast((s) => allowed(s, p) && hit(s, p, z));
 }

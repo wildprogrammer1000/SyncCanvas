@@ -1,4 +1,4 @@
-import { descendants } from "./frames";
+import { container, descendants } from "./frames";
 import { Frame, Ungroup } from "lucide-react";
 import type { mountBoard } from "./board";
 import { fonts, corner, type Shape } from "./geometry";
@@ -72,9 +72,97 @@ export function Properties({
       ? [{ id: s.id, index: i + 1 }]
       : [],
   );
+  const single = items.length === 1;
   const font = first.font ?? "system";
   return (
     <div className="shape-fields">
+      {single && container(first) && (
+        <>
+          <label>
+            레이어 이름
+            <input
+              key={first.name}
+              maxLength={80}
+              defaultValue={first.name ?? ""}
+              placeholder={first.type === "group" ? "그룹" : "프레임"}
+              onBlur={(e) => engine.style({ name: e.target.value.trim() })}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") e.currentTarget.blur();
+              }}
+            />
+          </label>
+          {first.type === "frame" && (
+            <>
+              <label>
+                화면 규격
+                <select
+                  value=""
+                  onChange={(e) => {
+                    const [w, h] = e.target.value.split("x").map(Number);
+                    if (w && h) engine.size(w, h);
+                  }}
+                >
+                  <option value="">직접 지정</option>
+                  <option value="390x844">모바일 390 × 844</option>
+                  <option value="430x932">대형 모바일 430 × 932</option>
+                  <option value="768x1024">태블릿 768 × 1024</option>
+                  <option value="1440x1024">데스크톱 1440 × 1024</option>
+                  <option value="1920x1080">Full HD · 발표 1920 × 1080</option>
+                </select>
+              </label>
+              <Numeric
+                label="너비"
+                max={32768}
+                value={Math.round(first.w)}
+                apply={(w) => engine.size(Math.max(1, w), first.h)}
+              />
+              <Numeric
+                label="높이"
+                max={32768}
+                value={Math.round(first.h)}
+                apply={(h) => engine.size(first.w, Math.max(1, h))}
+              />
+              <button onClick={engine.fitContents}>내용에 맞추기</button>
+              <label>
+                내용 자르기
+                <input
+                  type="checkbox"
+                  checked={!!first.clip}
+                  onChange={(e) => engine.style({ clip: e.target.checked })}
+                />
+              </label>
+              <label>
+                테두리
+                <input
+                  type="checkbox"
+                  checked={first.stroke !== false}
+                  onChange={(e) => engine.style({ stroke: e.target.checked })}
+                />
+              </label>
+              <label>
+                배경 채우기
+                <input
+                  type="checkbox"
+                  checked={!!first.fill}
+                  onChange={(e) =>
+                    engine.style({ fill: e.target.checked ? "#ffffff" : "" })
+                  }
+                />
+              </label>
+              {first.fill && (
+                <label>
+                  배경색
+                  <input
+                    type="color"
+                    value={first.fill}
+                    onChange={(e) => engine.style({ fill: e.target.value })}
+                  />
+                </label>
+              )}
+            </>
+          )}
+        </>
+      )}
       {items.every((s) => s.type === "text") && (
         <label>
           폰트
