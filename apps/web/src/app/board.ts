@@ -75,7 +75,7 @@ export function mountBoard(
   editable: boolean,
   update: (p: Panel) => void,
   token?: string,
-  denied?: () => void,
+  denied?: (changed?: boolean) => void,
   username?: string,
 ) {
   const doc = new Y.Doc(),
@@ -166,7 +166,7 @@ export function mountBoard(
     token: token ?? "",
     onAuthenticationFailed: () => denied?.(),
     onStateless: ({ payload }) => {
-      if (payload === "access-changed") denied?.();
+      if (payload === "access-changed") denied?.(true);
       else if (payload === "save-failed") publish({ save: "error" });
       else if (matchesReceipt(doc, payload)) publish({ save: "saved" });
     },

@@ -290,7 +290,7 @@ export function Dashboard({ account }: { account: Account }) {
               </b>
               <p>
                 {shared
-                  ? "받은 초대 링크를 열고 수락하세요."
+                  ? "아이디로 초대받거나 공유 링크로 연 보드가 여기에 표시됩니다."
                   : archived
                     ? "보관한 보드를 여기서 복원할 수 있습니다."
                     : !space.id

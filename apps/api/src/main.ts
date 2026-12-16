@@ -1,5 +1,6 @@
 import "reflect-metadata";
 import "dotenv/config";
+import { SharingController } from "./sharing";
 import { TeamController, locked } from "./team";
 import {
   Controller,
@@ -194,7 +195,18 @@ class AppController {
       where: {
         archived: false,
         workspace: { deletedAt: null, members: { none: { userId } } },
-        grants: { some: { userId, invite: active() } },
+        OR: [
+          { sharing: null, grants: { some: { userId, invite: active() } } },
+          {
+            sharing: {
+              enabled: true,
+              OR: [
+                { publicAccess: true, recipients: { some: { userId } } },
+                { recipients: { some: { userId, invited: true } } },
+              ],
+            },
+          },
+        ],
       },
       select: { id: true, name: true, updatedAt: true },
     });
@@ -249,8 +261,12 @@ class AppController {
     @auth() header: string,
     @Param("id") id: string,
   ) {
-    const { userId, user } = await identity(header);
-    return { ...(await access(userId, id)), username: user.username };
+    const { userId, user, expiresAt } = await identity(header);
+    return {
+      ...(await access(userId, id)),
+      expiresAt,
+      username: user.username,
+    };
   }
   @Patch("boards/:id") async change(
     @auth() header: string,
@@ -310,6 +326,8 @@ class AppController {
     );
     const token = secret();
     const invite = await locked(board.workspaceId!, async (tx, _, plan) => {
+      if (await tx.boardShare.findUnique({ where: { boardId: id } }))
+        throw new ConflictException("공유 링크 설정을 사용하세요.");
       if (plan === "starter" && role === "EDITOR")
         throw new ForbiddenException(
           "Starter에서는 열람 링크만 발급할 수 있습니다.",
@@ -362,7 +380,13 @@ class AppController {
     return access(userId, boardId);
   }
 }
-@Module({ controllers: [AppController, TeamController] })
+@Module({
+  controllers: [
+    AppController,
+    TeamController,
+    SharingController,
+  ],
+})
 class AppModule {}
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
