@@ -1,5 +1,5 @@
 "use client";
-import { ReviewTools } from "./review-ui";
+import { Arrange, ReviewTools } from "./review-ui";
 import { Modal } from "./modal";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -501,6 +501,12 @@ export function Editor({
               )}
               {canChange && (
                 <>
+                  {panel.selected.length > 1 && engine.current && (
+                    <Arrange
+                      engine={engine.current}
+                      items={items.filter((s) => selectedIds.has(s.id))}
+                    />
+                  )}
                   {item.type !== "image" && (
                     <div className="swatches">
                       {colors.map((color, i) => (
