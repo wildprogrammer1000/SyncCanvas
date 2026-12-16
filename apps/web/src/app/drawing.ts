@@ -82,6 +82,7 @@ export function paint(
           for (const p of layout.pieces) {
             ctx.fillStyle = p.color;
             ctx.font = p.font;
+            ctx.fontKerning = p.kerning;
             ctx.letterSpacing = p.spacing + "px";
             ctx.fillText(p.text, x + p.x, y + p.y);
             if (p.decoration !== "none" || p.link)

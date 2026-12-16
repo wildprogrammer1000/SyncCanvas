@@ -233,7 +233,10 @@ export function objectStore(doc: Y.Doc, notify: (items: Shape[]) => void) {
             moved.has(parent);
           // Moving a hug-sized frame must also rebase its stored dimensions:
           // the intrinsic layout pass preserves the top-left, not the centre.
-          const setSize = bake || (automatic(s) && changed && !inherited);
+          const intrinsicText =
+            s.type === "text" && !!s.size && s.box !== "fixed";
+          const setSize =
+            bake || ((automatic(s) || intrinsicText) && changed && !inherited);
           const value = changed ? encodePose(pose, ref) : s;
           for (const k of Object.keys(value) as (keyof Shape)[]) {
             if (k === "runs") continue;
@@ -257,6 +260,7 @@ export function objectStore(doc: Y.Doc, notify: (items: Shape[]) => void) {
                 !ref &&
                 !base.relative &&
                 base[k] === s[k] &&
+                !intrinsicText &&
                 s.type !== "group"
               )
                 continue;

@@ -1058,3 +1058,10 @@ header > b {
 .type-panel label {
   overflow-wrap: anywhere;
 }
+.shape-fields .type-panel select[aria-label="폰트"] {
+  width: 72%;
+  max-width: 160px;
+}
+.type-panel summary {
+  padding-block: 4px;
+}

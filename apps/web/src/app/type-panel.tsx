@@ -128,8 +128,6 @@ export function TypePanel({
   return (
     <section className="type-panel">
       <strong>타이포그래피</strong>
-      <StyleLibrary s={s} all={all} engine={engine} />
-      {items.length === 1 && <RangePanel key={s.text} s={s} engine={engine} />}
       <label>
         폰트
         <select
@@ -181,13 +179,16 @@ export function TypePanel({
           }
           if (e.key === "ArrowDown" || e.key === "ArrowUp") {
             e.preventDefault();
+            e.stopPropagation();
             const buttons = Array.from(
               e.currentTarget.querySelectorAll("button"),
             );
             const i = buttons.indexOf(e.target as HTMLButtonElement);
             buttons[
-              (i + (e.key === "ArrowDown" ? 1 : -1) + buttons.length) %
-                buttons.length
+              i === -1 && e.key === "ArrowUp"
+                ? buttons.length - 1
+                : (i + (e.key === "ArrowDown" ? 1 : -1) + buttons.length) %
+                  buttons.length
             ]?.focus();
           }
         }}
@@ -245,6 +246,45 @@ export function TypePanel({
           (n) => n >= min && n <= max,
         ),
       )}
+      <details>
+        <summary>가변 굵기 · 고급 조판</summary>
+        <label>
+          굵기 축
+          <input
+            type="range"
+            min={min}
+            max={max}
+            defaultValue={weight(s)}
+            key={weight(s)}
+            onPointerUp={(e) =>
+              patch({ weight: e.currentTarget.valueAsNumber })
+            }
+            onKeyUp={(e) => patch({ weight: e.currentTarget.valueAsNumber })}
+          />
+        </label>
+        <button onClick={() => patch({ weight: 400, italic: false })}>
+          굵기·기울임 초기화
+        </button>
+        {items.every((t) => t.font === "noto" || t.font === "myeongjo") &&
+          select("커닝", "kerning", { normal: "적용", none: "해제" }, "normal")}
+        <label>
+          텍스트 배율
+          <select
+            aria-label="텍스트 배율"
+            value=""
+            onChange={(e) => engine.scaleText(+e.target.value)}
+          >
+            <option disabled value="">
+              선택
+            </option>
+            {[50, 75, 125, 150, 200].map((n) => (
+              <option key={n} value={n / 100}>
+                {n}%
+              </option>
+            ))}
+          </select>
+        </label>
+      </details>
       {items.every((t) => face(t.font)?.italic) && (
         <label>
           기울임
@@ -321,15 +361,14 @@ export function TypePanel({
         {numeric("최대 줄 수", "limit", 0)}
         <small>0은 제한 없음 · 생략한 원문은 유지됩니다.</small>
       </details>
+      <StyleLibrary s={s} all={all} engine={engine} />
+      {items.length === 1 && <RangePanel key={s.text} s={s} engine={engine} />}
     </section>
   );
 }
 
 function RangePanel({ s, engine }: { s: Shape; engine: Engine }) {
-  const [[start, end], setRange] = useState([0, 0] as const as readonly [
-    number,
-    number,
-  ]);
+  const [[start, end], setRange] = useState<[number, number]>([0, 0]);
   const [url, setUrl] = useState("");
   const apply = (patch: Typography) => engine.formatRange(s, start, end, patch);
   const valid = /^https?:\/\/[^\s]+$/i.test(url);
@@ -354,7 +393,11 @@ function RangePanel({ s, engine }: { s: Shape; engine: Engine }) {
           <small>선택: {s.text.slice(start, end)}</small>
           <label>
             부분 서체
-            <select value="" onChange={(e) => apply({ font: e.target.value })}>
+            <select
+              aria-label="부분 서체"
+              value=""
+              onChange={(e) => apply({ font: e.target.value })}
+            >
               <option disabled value="">
                 선택
               </option>
@@ -380,6 +423,7 @@ function RangePanel({ s, engine }: { s: Shape; engine: Engine }) {
           <label>
             부분 굵기
             <select
+              aria-label="부분 굵기"
               value=""
               onChange={(e) => apply({ weight: +e.target.value })}
             >
@@ -402,6 +446,7 @@ function RangePanel({ s, engine }: { s: Shape; engine: Engine }) {
           <label>
             부분 장식
             <select
+              aria-label="부분 장식"
               value=""
               onChange={(e) =>
                 apply({
@@ -481,6 +526,7 @@ function StyleLibrary({
         <label>
           스타일 적용
           <select
+            aria-label="스타일 적용"
             value={linked?.id ?? ""}
             onChange={(e) => engine.applyTextStyle(e.target.value)}
           >

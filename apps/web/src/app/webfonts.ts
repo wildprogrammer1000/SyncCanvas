@@ -39,6 +39,25 @@ function key(c: Character) {
     f && "/fonts/" + f.file + (f.italic && c.italic ? "-Italic" : "") + "-v1"
   );
 }
+// A board can request its first face before the offline worker controls the tab.
+async function requestFile(url: string, retry: boolean) {
+  if (retry && "caches" in window)
+    await caches
+      .open("sync-fonts-v1")
+      .then((c) => c.delete(url))
+      .catch(() => {});
+  const controlled = navigator.serviceWorker?.controller;
+  const response = await fetch(url, { cache: retry ? "reload" : "default" });
+  if (!response.ok) throw Error("서체 다운로드 실패");
+  if (!controlled && "caches" in window) {
+    const copy = response.clone();
+    void caches
+      .open("sync-fonts-v1")
+      .then((c) => c.put(url, copy))
+      .catch(() => {});
+  }
+  return response.arrayBuffer();
+}
 export function loadFont(c: Character, retry = false): Promise<boolean> {
   const path = key(c),
     f = face(c.font);
@@ -46,18 +65,15 @@ export function loadFont(c: Character, retry = false): Promise<boolean> {
     return Promise.resolve(true);
   const old = files.get(path);
   if (old && (!retry || old.state !== "error")) return old.ready;
-  const font = new FontFace(
-    fonts[c.font as keyof typeof catalog][0],
-    'url("' + path + '.woff2")',
-    {
-      weight: f.min + " " + f.max,
-      style: f.italic && c.italic ? "italic" : "normal",
-    },
-  );
   const item = {
     state: "loading",
-    ready: font
-      .load()
+    ready: requestFile(path + ".woff2", retry)
+      .then((data) =>
+        new FontFace(fonts[c.font as keyof typeof catalog][0], data, {
+          weight: f.min + " " + f.max,
+          style: f.italic && c.italic ? "italic" : "normal",
+        }).load(),
+      )
       .then(
         (loaded) => {
           document.fonts.add(loaded);
@@ -75,10 +91,10 @@ export function loadFont(c: Character, retry = false): Promise<boolean> {
       }),
   };
   files.set(path, item);
-  void fetch(path + ".bin")
+  void requestFile(path + ".bin", retry)
     .then(async (r) => {
-      if (r.ok && files.get(path) === item) {
-        files.get(path)!.bits = new Uint8Array(await r.arrayBuffer());
+      if (files.get(path) === item) {
+        files.get(path)!.bits = new Uint8Array(r);
         watchers.forEach((fn) => fn());
       }
     })

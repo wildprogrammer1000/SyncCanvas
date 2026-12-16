@@ -2,6 +2,7 @@
 
 [서비스](https://synccanvas.seungjuh.com) · [실행 방법](../README.md) · [기획서](01-phase-plan.md) · [최종 시연 영상](p8-demo.mp4)
 
+- [P11 웹폰트·텍스트 조판·공동 편집과 검증](12-typography-plan.md)
 - [P9–P10.5 그룹·프레임·자동 레이아웃 사용법과 검증](11-scene-graph.md)
 - [P8.5 보안 정책과 배포 순서](../README.md#phase-85-보안-운영)
 - [P8 아키텍처·ERD·기술 결정·인수와 복구 기록](10-phase8.md)

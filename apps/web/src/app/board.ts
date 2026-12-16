@@ -559,6 +559,7 @@ export function mountBoard(
         z +
         ")",
       font: m.font,
+      fontKerning: m.kerning,
       lineHeight: m.height + "px",
       letterSpacing: m.spacing + "px",
       color: s.color,
@@ -1436,6 +1437,54 @@ export function mountBoard(
       previewFace = font;
       if (font) void loadFont({ font });
       draw();
+    },
+    scaleText(factor: number) {
+      if (
+        !writable() ||
+        drag ||
+        input ||
+        factor <= 0 ||
+        !Number.isFinite(factor)
+      )
+        return;
+      const items = chosen().filter((t) => t.type === "text");
+      doc.transact(() => {
+        store.change(
+          items,
+          items.map((t) => {
+            const w = t.w * factor,
+              h = t.h * factor;
+            return {
+              ...t,
+              w,
+              h,
+              ...absolute(t, (w - t.w) / 2, (h - t.h) / 2),
+              box: t.box ?? "width",
+              size: Math.min(1024, Math.max(1, sizeOf(t) * factor)),
+              line:
+                t.lineUnit === "px"
+                  ? (t.line || sizeOf(t) * 1.5) * factor
+                  : t.line,
+              tracking:
+                t.trackingUnit === "%"
+                  ? t.tracking
+                  : (t.tracking ?? 0) * factor,
+              indent: (t.indent ?? 0) * factor,
+              paragraph: (t.paragraph ?? 0) * factor,
+            };
+          }),
+        );
+        for (const t of items) {
+          let i = 0;
+          for (const r of t.runs ?? []) {
+            if (r.attributes?.size)
+              store.format(t, i, i + r.insert.length, {
+                size: Math.min(1024, Math.max(1, r.attributes.size * factor)),
+              });
+            i += r.insert.length;
+          }
+        }
+      });
     },
     typography(patch: Typography & { w?: number; h?: number }) {
       if (!writable() || drag || input) return;
