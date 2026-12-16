@@ -1,4 +1,5 @@
 "use client";
+import { LayerList } from "./layers";
 import { Versions } from "./versions";
 import { Arrange, ReviewTools } from "./review-ui";
 import { Modal } from "./modal";
@@ -301,7 +302,12 @@ export function Editor({
             />
           )}
         </div>
-        <span className="status" role="status">
+        <span
+          className="status"
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+        >
           <Cloud size={17} />
           {panel.failed
             ? "저장 실패"
@@ -371,10 +377,46 @@ export function Editor({
       <section className="stage dots">
         <canvas
           aria-label="공동 편집 캔버스"
+          aria-describedby="canvas-keys"
+          aria-keyshortcuts="L"
+          onKeyDown={(e) => {
+            if (
+              e.code === "KeyL" &&
+              !e.ctrlKey &&
+              !e.metaKey &&
+              !e.altKey &&
+              !e.nativeEvent.isComposing
+            ) {
+              e.preventDefault();
+              e.currentTarget
+                .closest("main")
+                ?.querySelector<HTMLButtonElement>(
+                  '.layers button[tabindex="0"]',
+                )
+                ?.focus();
+            }
+          }}
           tabIndex={0}
           className="dots"
           ref={canvas}
         />
+        <span id="canvas-keys" className="a11y-only">
+          L 키로 레이어 목록에 이동합니다.{" "}
+          {editable
+            ? "선택한 객체는 방향키로 1, Shift와 함께 10만큼 이동하고 Delete로 삭제합니다."
+            : "열람 전용입니다."}
+        </span>
+        <span className="a11y-only" aria-live="polite" aria-atomic="true">
+          {item
+            ? panel.selected.length > 1
+              ? "객체 " + panel.selected.length + "개를 선택했습니다."
+              : (item.type === "text" ? item.text : labels[item.type]) +
+                " 선택, X " +
+                Math.round(item.x) +
+                ", Y " +
+                Math.round(item.y)
+            : "선택 없음"}
+        </span>
         <ReviewTools
           panel={panel}
           engine={engine.current}
@@ -563,26 +605,11 @@ export function Editor({
             </>
           )}
         </div>
-        <h2>
-          레이어 <span>{items.length}</span>
-        </h2>
-        <div className="layers">
-          {!items.length && <p>레이어가 없습니다.</p>}
-          {items
-            .map((s, i) => (
-              <button
-                key={s.id}
-                aria-pressed={panel.selected.includes(s.id)}
-                onClick={(e) => engine.current?.select(s.id, e.shiftKey)}
-              >
-                <i style={{ background: s.color }} />
-                <span>
-                  {s.type === "text" ? s.text : labels[s.type] + " " + (i + 1)}
-                </span>
-              </button>
-            ))
-            .reverse()}
-        </div>
+        <LayerList
+          items={items}
+          selected={panel.selected}
+          engine={engine.current}
+        />
         <footer>
           {editable ? "편집 가능" : "열람 전용"} · {token ? role : "데모 세션"}
         </footer>
