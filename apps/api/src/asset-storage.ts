@@ -169,17 +169,19 @@ export async function readImage(board: string, id: string, format: string) {
     if (assetId(bytes, format) !== id) throw new Error("Image integrity error");
     return bytes;
   }
-  try {
-    const res = await fetch(cdn + "/" + Key, {
-      redirect: "error",
-      signal: AbortSignal.timeout(5000),
-    });
-    if (res.ok) {
-      return decode(Buffer.from(await res.arrayBuffer()));
-    } else await res.body?.cancel();
-  } catch {
-    // A cold CDN or cached negative response must not break a new upload.
-  }
+  // Never populate a public CDN cache with legacy plaintext.
+  if (entry)
+    try {
+      const res = await fetch(cdn + "/" + Key, {
+        redirect: "error",
+        signal: AbortSignal.timeout(5000),
+      });
+      if (res.ok) {
+        return decode(Buffer.from(await res.arrayBuffer()));
+      } else await res.body?.cancel();
+    } catch {
+      // A cold CDN or cached negative response must not break a new upload.
+    }
   try {
     const { Body } = await s3.send(new GetObjectCommand({ Bucket, Key }), {
       abortSignal: AbortSignal.timeout(10000),

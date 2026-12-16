@@ -13,6 +13,7 @@ test("공용 S3 버킷의 환경별 경로, 중복 업로드 및 CloudFront 원�
     process.env.ASSET_TEST_ENDPOINT === "1"
       ? undefined
       : fork(new URL("./asset-endpoint.mjs", import.meta.url));
+  const ready = child ? once(child, "message") : Promise.resolve();
   vi.stubEnv("NODE_ENV", "test");
   vi.stubEnv("ASSET_TEST_ENDPOINT", "1");
   vi.stubEnv("ASSET_ENV", "local");
@@ -21,7 +22,7 @@ test("공용 S3 버킷의 환경별 경로, 중복 업로드 및 CloudFront 원�
   const board = "test-" + randomUUID();
   try {
     await db.board.create({ data: { id: board, state: Buffer.from([0, 0]) } });
-    if (child) await once(child, "message");
+    await ready;
     const { assetKey, assetId, storeImage, readImage } =
       await import("../src/asset-storage");
     const bytes = Buffer.from("fixture");
