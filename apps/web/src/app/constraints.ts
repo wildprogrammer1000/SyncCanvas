@@ -1,3 +1,4 @@
+import { fitText, sizeOf } from "./typography";
 import { absolute, local, type Constraint, type Shape } from "./geometry";
 
 // Positions are measured from the parent centre along its rotated axes.
@@ -43,6 +44,14 @@ export function resizeChild(
   return { ...s, ...absolute(next, x, y), w, h };
 }
 export function resizeTree(items: Shape[], root: Shape, ignore = false) {
+  if (root.type === "text" && items[0]) {
+    const prev = items[0];
+    root = fitText({
+      ...root,
+      size: sizeOf(prev),
+      box: Math.abs(root.h - prev.h) > 0.01 ? "fixed" : "height",
+    });
+  }
   if (items.length === 1 || ignore) return [root, ...items.slice(1)];
   const before = new Map(items.map((s) => [s.id, s])),
     after = new Map<string, Shape>();
