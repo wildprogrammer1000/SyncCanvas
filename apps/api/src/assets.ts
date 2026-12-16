@@ -67,7 +67,7 @@ export class AssetsController {
       );
     }
     const id = assetId(file.buffer, format);
-    await storeImage(board, id, file.mimetype, file.buffer);
+    await storeImage(board, id, file.buffer);
     return { id };
   }
   @Get(":id")
