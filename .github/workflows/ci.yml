@@ -72,7 +72,24 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v4
+      - name: Check main revision after acquiring the deployment slot
+        id: revision
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [[ ! $latest =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Invalid commit SHA returned for main"
+            exit 1
+          fi
+          echo "latest=$latest" >> "$GITHUB_OUTPUT"
+          if [[ $latest != "$GITHUB_SHA" ]]; then
+            echo "::notice::Skipping deployment of $GITHUB_SHA because main is now at $latest."
+          fi
       - name: Deploy verified image to Lightsail
+        if: startsWith(github.ref, 'refs/tags/deploy-') || steps.revision.outputs.latest == github.sha
         env:
           DEPLOY_KEY: ${{ secrets.LIGHTSAIL_DEPLOY_KEY }}
           KNOWN_HOSTS: ${{ secrets.LIGHTSAIL_KNOWN_HOSTS }}
@@ -80,9 +97,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if [[ $GITHUB_REF == refs/heads/main ]]; then
-            test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
-          fi
           umask 077
           printf '%s\n' "$DEPLOY_KEY" > "$RUNNER_TEMP/key"
           printf '%s\n' "$KNOWN_HOSTS" > "$RUNNER_TEMP/hosts"
