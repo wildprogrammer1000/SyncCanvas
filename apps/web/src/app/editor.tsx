@@ -178,7 +178,6 @@ export function Demo() {
 export function Editor({
   username,
   title,
-  viewerOnlySharing,
   token,
   denied,
   name,
@@ -188,9 +187,8 @@ export function Editor({
 }: {
   username?: string;
   title?: string;
-  viewerOnlySharing?: boolean;
   token?: string;
-  denied?: () => void;
+  denied?: (changed?: boolean) => void;
   name: string;
   role: Role;
   leave: () => void;
@@ -538,7 +536,6 @@ export function Editor({
           </h2>
           {modal === "공유 설정" && token ? (
             <Invitations
-              viewerOnly={viewerOnlySharing}
               id={name}
               owner={role === "소유자" || role === "관리자"}
             />

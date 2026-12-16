@@ -7,7 +7,7 @@ import {
   type Connection,
 } from "@hocuspocus/server";
 import * as Y from "yjs";
-import { db, digest, isDemo, permission } from "./access";
+import { db, credential, isDemo, permission } from "./access";
 
 async function check(connection: Connection) {
   const { hash, role } = connection.context;
@@ -71,7 +71,7 @@ export const server = new Server({
   port: 4101,
   async onAuthenticate({ documentName, token, connectionConfig }) {
     if (isDemo(documentName)) return {};
-    const hash = digest(token);
+    const hash = credential(token);
     try {
       const role = await permission(hash, documentName);
       connectionConfig.readOnly = role === "VIEWER";

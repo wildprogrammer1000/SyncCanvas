@@ -18,6 +18,7 @@ export default function Page() {
   const [me, setMe] = useState<Account>(),
     [board, setBoard] = useState<OpenBoard>(),
     [error, setError] = useState("");
+  const [guestToken, setGuestToken] = useState<string>();
   const [register, setRegister] = useState(false),
     [busy, setBusy] = useState(false);
   const [mismatch, setMismatch] = useState(false);
@@ -46,9 +47,24 @@ export default function Page() {
       setChecking(false);
     }
   }
-  const denied = useCallback(() => {
+  const [revision, reloadShare] = useState(0);
+  const denied = useCallback((changed = false) => {
+    if (changed && location.hash.startsWith("#share=")) {
+      setScreen("loading");
+      reloadShare((value) => value + 1);
+      return;
+    }
     setScreen("denied");
-    setError("접근 권한이 변경되었습니다. 보드 목록에서 다시 확인하세요.");
+    setError(
+      "접근 권한이 변경되었거나 보드가 복원되었습니다. 미전송 변경은 반영되지 않았습니다.",
+    );
+  }, []);
+  useEffect(() => {
+    function changeLink() {
+      if (new URLSearchParams(location.search).has("join")) location.reload();
+    }
+    window.addEventListener("hashchange", changeLink);
+    return () => window.removeEventListener("hashchange", changeLink);
   }, []);
   useEffect(() => {
     const query = new URLSearchParams(location.search),
@@ -57,14 +73,34 @@ export default function Page() {
       setScreen("demo");
       return;
     }
-    if (!sessionStorage.getItem(sessionKey)) {
+    const link =
+      query.has("join") && location.hash.startsWith("#share=")
+        ? location.hash.slice(7)
+        : null;
+    const signedIn = !!sessionStorage.getItem(sessionKey);
+    if (!signedIn && link === null) {
       setScreen("login");
       return;
     }
     let live = true;
     async function load() {
       try {
-        if (id) {
+        if (link !== null) {
+          const result = await request<OpenBoard | { loginRequired: true }>(
+            "/open-share",
+            "POST",
+            { token: link },
+          );
+          if (!live) return;
+          if ("loginRequired" in result) {
+            setScreen("login");
+            return;
+          }
+          if (!signedIn) setGuestToken("share:" + link);
+          if (!live) return;
+          setBoard(result);
+          setScreen("board");
+        } else if (id) {
           const result = await request<OpenBoard>(
             "/boards/" + encodeURIComponent(id),
           );
@@ -89,7 +125,7 @@ export default function Page() {
     return () => {
       live = false;
     };
-  }, []);
+  }, [revision]);
   async function submit(form?: FormData) {
     if (form && register && (!checked || checked !== username)) return;
     if (form && register && form.get("password") !== form.get("confirmation")) {
@@ -147,8 +183,7 @@ export default function Page() {
         title={board.name}
         username={board.username}
         role={roles[board.role]}
-        viewerOnlySharing={board.viewerOnlySharing}
-        token={sessionStorage.getItem(sessionKey)!}
+        token={guestToken ?? sessionStorage.getItem(sessionKey)!}
         denied={denied}
         leave={() => location.assign("/")}
         logout={() => location.assign("/")}
@@ -164,9 +199,11 @@ export default function Page() {
             <>
               <h1>{register ? "회원가입" : "로그인"}</h1>
               <p>
-                {location.hash.startsWith("#invite=")
-                  ? "초대를 수락하려면 로그인하세요."
-                  : "내 보드에서 팀과 함께 작업하세요."}
+                {location.hash.startsWith("#share=")
+                  ? "초대받은 아이디로 로그인하면 보드가 열립니다."
+                  : location.hash.startsWith("#invite=")
+                    ? "초대를 수락하려면 로그인하세요."
+                    : "내 보드에서 팀과 함께 작업하세요."}
               </p>
               <form
                 className="auth"
@@ -295,6 +332,7 @@ export default function Page() {
           ) : (
             <>
               <h1>보드를 열 수 없습니다</h1>
+              <button onClick={() => location.reload()}>다시 열기</button>
               <a href="/">보드 목록으로</a>
             </>
           )}

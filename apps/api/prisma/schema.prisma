@@ -15,14 +15,15 @@ enum Role {
 }
 
 model User {
-  id          String            @id @default(cuid())
-  username    String            @unique
-  password    String
-  memberships Membership[]
-  sessions    Session[]
-  grants      BoardGrant[]
-  received    WorkspaceInvite[] @relation("recipient")
-  sent        WorkspaceInvite[] @relation("sender")
+  id           String            @id @default(cuid())
+  username     String            @unique
+  password     String
+  memberships  Membership[]
+  sessions     Session[]
+  grants       BoardGrant[]
+  sharedBoards ShareRecipient[]
+  received     WorkspaceInvite[] @relation("recipient")
+  sent         WorkspaceInvite[] @relation("sender")
 }
 
 model Session {
@@ -66,17 +67,18 @@ model Folder {
 }
 
 model Board {
-  id          String       @id @default(cuid())
-  name        String       @default("데모 보드")
-  workspaceId String?
-  workspace   Workspace?   @relation(fields: [workspaceId], references: [id])
-  folderId    String?
-  folder      Folder?      @relation(fields: [folderId, workspaceId], references: [id, workspaceId], onDelete: Restrict, onUpdate: NoAction)
-  archived    Boolean      @default(false)
-  state       Bytes
-  updatedAt   DateTime     @updatedAt
-  invites     Invite[]
-  grants      BoardGrant[]
+  id             String         @id @default(cuid())
+  name           String         @default("데모 보드")
+  workspaceId    String?
+  workspace      Workspace?     @relation(fields: [workspaceId], references: [id])
+  folderId       String?
+  folder         Folder?        @relation(fields: [folderId, workspaceId], references: [id, workspaceId], onDelete: Restrict, onUpdate: NoAction)
+  archived       Boolean        @default(false)
+  state          Bytes
+  updatedAt      DateTime       @updatedAt
+  sharing        BoardShare?
+  invites        Invite[]
+  grants         BoardGrant[]
 }
 
 model Invite {
@@ -117,4 +119,26 @@ model WorkspaceInvite {
 
   @@unique([workspaceId, recipientId])
   @@index([recipientId])
+}
+
+model BoardShare {
+  boardId      String           @id
+  board        Board            @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  token        String           @unique
+  enabled      Boolean          @default(false)
+  publicAccess Boolean          @default(false)
+  role         Role             @default(VIEWER)
+  recipients   ShareRecipient[]
+}
+
+model ShareRecipient {
+  boardId String
+  userId  String
+  sharing BoardShare @relation(fields: [boardId], references: [boardId], onDelete: Cascade)
+  user    User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  invited Boolean    @default(true)
+  role    Role?
+
+  @@id([boardId, userId])
+  @@index([userId])
 }

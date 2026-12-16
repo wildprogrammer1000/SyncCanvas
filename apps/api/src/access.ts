@@ -33,8 +33,10 @@ export async function session(hash: string) {
     throw new UnauthorizedException("다시 로그인하세요.");
   return row;
 }
+export const credential = (token: string) =>
+  token.startsWith("share:") ? token : digest(token);
 export const bearer = (header?: string) =>
-  digest(header?.startsWith("Bearer ") ? header.slice(7) : "");
+  credential(header?.startsWith("Bearer ") ? header.slice(7) : "");
 export const identity = (header?: string) => session(bearer(header));
 export const active = () => ({
   revokedAt: null,
@@ -68,6 +70,17 @@ export async function access(userId: string, id: string, manage = false) {
           members: { where: { userId }, select: { role: true } },
         },
       },
+      sharing: {
+        select: {
+          enabled: true,
+          publicAccess: true,
+          role: true,
+          recipients: {
+            where: { userId },
+            select: { invited: true, role: true },
+          },
+        },
+      },
       grants: {
         where: { userId, invite: active() },
         select: { invite: { select: { role: true } } },
@@ -75,12 +88,31 @@ export async function access(userId: string, id: string, manage = false) {
     },
   });
   if (!board?.workspaceId) throw new NotFoundException();
-  const { workspace, grants, ...info } = board;
+  const { workspace, grants, sharing, ...info } = board;
   const role = workspace?.members[0]?.role;
   if (role === "OWNER" || role === "ADMIN")
     return { ...info, role, viewerOnlySharing: workspace?.plan === "starter" };
   if (role && !manage && !info.archived) return { ...info, role };
-  if (manage || !grants.length || info.archived) throw new NotFoundException();
+  if (manage || info.archived) throw new NotFoundException();
+  const recipient = sharing?.recipients[0];
+  if (sharing) {
+    if (
+      !sharing.enabled ||
+      !recipient ||
+      (!sharing.publicAccess && !recipient.invited)
+    )
+      throw new NotFoundException("초대받은 계정으로만 열 수 있습니다.");
+    const level = sharing.publicAccess
+      ? sharing.role
+      : (recipient.role ?? sharing.role);
+    return {
+      ...info,
+      folderId: null,
+      workspaceId: null,
+      role: workspace?.plan === "starter" ? Role.VIEWER : level,
+    };
+  }
+  if (!grants.length) throw new NotFoundException();
   return {
     ...info,
     folderId: null,
@@ -95,9 +127,32 @@ export async function access(userId: string, id: string, manage = false) {
 export const isDemo = (name: string) =>
   name === "demo" ||
   (!process.env.SITE_URL && /^test-[a-z0-9-]{1,64}$/.test(name));
-export async function permission(hash: string, id: string) {
+export async function permission(
+  hash: string,
+  id: string,
+) {
+  if (hash.startsWith("share:")) {
+    const link = await db.boardShare.findUnique({
+      where: {
+        boardId: id,
+        token: hash.slice(6),
+        enabled: true,
+        publicAccess: true,
+        board: { archived: false, workspace: { deletedAt: null } },
+      },
+      select: {
+        role: true,
+        board: { select: { workspace: { select: { plan: true } } } },
+      },
+    });
+    if (!link) throw new NotFoundException();
+    return link.board.workspace?.plan === "starter" ? Role.VIEWER : link.role;
+  }
   const { userId } = await session(hash);
   const board = await access(userId, id);
-  if (board.archived) throw new NotFoundException();
+  if (
+    board.archived
+  )
+    throw new NotFoundException();
   return board.role;
 }
