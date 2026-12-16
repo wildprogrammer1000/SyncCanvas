@@ -93,7 +93,8 @@ export async function access(userId: string, id: string, manage = false) {
   };
 }
 export const isDemo = (name: string) =>
-  /^(demo|test-[a-z0-9-]{1,64})$/.test(name);
+  name === "demo" ||
+  (!process.env.SITE_URL && /^test-[a-z0-9-]{1,64}$/.test(name));
 export async function permission(hash: string, id: string) {
   const { userId } = await session(hash);
   const board = await access(userId, id);

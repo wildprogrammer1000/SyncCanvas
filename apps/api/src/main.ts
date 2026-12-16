@@ -368,13 +368,13 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   const port = Number(process.env.PORT);
   app.enableCors({
-    origin: [
+    origin: process.env.SITE_URL || [
       "http://127.0.0.1:" + (port - 1000),
       "http://localhost:" + (port - 1000),
     ],
   });
   await setup();
-  await app.listen(port, "127.0.0.1");
+  await app.listen(port, process.env.BIND_ADDRESS || "127.0.0.1");
 }
 bootstrap().catch((error) => {
   console.error(error);
