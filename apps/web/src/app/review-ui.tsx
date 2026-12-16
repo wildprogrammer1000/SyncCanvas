@@ -71,6 +71,159 @@ export function Arrange({ items, engine }: { items: Shape[]; engine: Engine }) {
   );
 }
 type Panel = typeof initial;
+const layer = (s: Shape, i: number) =>
+  s.type === "text" ? s.text : labels[s.type] + " " + (i + 1);
+function Comments({
+  panel,
+  engine,
+  write,
+  close,
+}: {
+  panel: Panel;
+  engine: Engine;
+  write: boolean;
+  close: () => void;
+}) {
+  const [target, select] = useState(panel.selected[0] || "");
+  const [text, setText] = useState("");
+  const [filter, setFilter] = useState("all");
+  const self = panel.people.find((p) => p.self)?.name;
+  const names = new Map(panel.items.map((s, i) => [s.id, layer(s, i)]));
+  const id = names.has(target) ? target : "";
+  const notes = panel.notes.filter(
+    (n) =>
+      names.has(n.objectId) &&
+      (!id || n.objectId === id) &&
+      (filter === "all" ||
+        (filter === "open" && !n.resolved) ||
+        (filter === "me" && self && mentions(n.text, self))),
+  );
+  const others = panel.people.filter((p) => !p.self);
+  return (
+    <>
+      <label>
+        댓글 대상
+        <select
+          value={id}
+          onChange={(e) => {
+            select(e.target.value);
+            setText("");
+          }}
+        >
+          <option value="">전체 객체</option>
+          {panel.items.map((s, i) => (
+            <option key={s.id} value={s.id}>
+              {layer(s, i)}
+            </option>
+          ))}
+        </select>
+      </label>
+      {write && id ? (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!text.trim()) return;
+            engine.comment(id, text);
+            setText("");
+            setFilter("all");
+          }}
+        >
+          <textarea
+            required
+            maxLength={1000}
+            placeholder="의견을 남기거나 @아이디로 멘션하세요."
+            aria-label="댓글 내용"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+          />
+          <div className="row">
+            {others.length > 0 && (
+              <select
+                value=""
+                aria-label="참여자 멘션"
+                onChange={(e) =>
+                  setText(
+                    (text + " @" + e.target.value + " ")
+                      .trimStart()
+                      .slice(0, 1000),
+                  )
+                }
+              >
+                <option value="" disabled>
+                  @ 참여자
+                </option>
+                {others.map((p) => (
+                  <option key={p.id} value={p.name}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            )}
+            <button className="primary right" disabled={!text.trim()}>
+              댓글 등록
+            </button>
+          </div>
+        </form>
+      ) : (
+        <p>
+          {write
+            ? "객체를 선택하면 댓글을 남길 수 있습니다."
+            : "열람 전용 · 댓글을 읽을 수 있습니다."}
+        </p>
+      )}
+      <div className="review-filter">
+        {[
+          ["all", "전체"],
+          ["open", "미해결"],
+          ["me", "내 멘션"],
+        ].map(([key, label]) => (
+          <button
+            key={key}
+            aria-pressed={filter === key}
+            onClick={() => setFilter(key!)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {!notes.length && <p>표시할 댓글이 없습니다.</p>}
+      {notes.map((n) => (
+        <article key={n.id} className="review-note">
+          <div className="row">
+            <strong>{n.author}</strong>
+            <small>{n.resolved ? "해결됨" : "미해결"}</small>
+          </div>
+          <p>
+            {n.text
+              .split(/(@(?:게스트 \d{1,4}|[가-힣a-zA-Z0-9_]+))/g)
+              .map((v, i) => (i % 2 ? <mark key={i}>{v}</mark> : v))}
+          </p>
+          <div className="row">
+            <button
+              title="객체로 이동"
+              onClick={() => {
+                close();
+                engine.locate(n.objectId);
+              }}
+            >
+              {names.get(n.objectId)}
+            </button>
+            {write && (
+              <button onClick={() => engine.resolve(n.id, !n.resolved)}>
+                {n.resolved ? "다시 열기" : "해결"}
+              </button>
+            )}
+          </div>
+        </article>
+      ))}
+    </>
+  );
+}
+function mentions(text: string, name: string) {
+  return text
+    .match(/@(?:게스트 \d{1,4}|[가-힣a-zA-Z0-9_]+)/g)
+    ?.some((v) => v.toLowerCase() === "@" + name.toLowerCase());
+}
 export function ReviewTools({
   panel,
   engine,
@@ -115,6 +268,9 @@ export function ReviewTools({
       }
     }
   }
+  const count = panel.notes.filter(
+    (n) => !n.resolved && panel.items.some((s) => s.id === n.objectId),
+  ).length;
   return (
     <div className="review-tools">
       {editable && (
@@ -127,6 +283,15 @@ export function ReviewTools({
           <ImagePlus size={19} />
         </button>
       )}
+      <button
+        aria-label="댓글"
+        title="댓글"
+        disabled={!engine}
+        onClick={() => setMode("댓글")}
+      >
+        <MessageSquare size={18} />
+        {count > 0 && <span>{count}</span>}
+      </button>
       <button
         aria-label="단축키"
         title="단축키"
@@ -168,6 +333,13 @@ export function ReviewTools({
                 </div>
               ))}
             </dl>
+          ) : mode === "댓글" && engine ? (
+            <Comments
+              panel={panel}
+              engine={engine}
+              write={write}
+              close={close}
+            />
           ) : mode === "이미지 추가" ? (
             <>
               <p>PNG · JPEG · WebP / 최대 5 MB, 1,600만 화소</p>
