@@ -1,5 +1,7 @@
 import {
   Controller,
+  Delete,
+  PayloadTooLargeException,
   Get,
   Post,
   Param,
@@ -59,6 +61,19 @@ export class VersionsController {
     await member(h, id);
     return { state: Buffer.from(await version(id, key)).toString("base64") };
   }
+  @Delete(":key")
+  async remove(
+    @Headers("authorization") h: string,
+    @Param("id") id: string,
+    @Param("key") key: string,
+  ) {
+    await member(h, id, true);
+    const result = await db.boardVersion.deleteMany({
+      where: { id: key, boardId: id },
+    });
+    if (!result.count) throw new NotFoundException();
+    return { ok: true };
+  }
   @Post() async save(
     @Headers("authorization") h: string,
     @Param("id") id: string,
@@ -117,6 +132,20 @@ export class VersionsController {
           const state = live
             ? Buffer.from(Y.encodeStateAsUpdate(live))
             : Buffer.from(rows[0].state);
+          // The board row lock serializes competing manual and automatic saves.
+          const [usage] = await tx.$queryRaw<
+            { count: number; bytes: bigint }[]
+          >`
+            SELECT count(*)::int AS count, coalesce(sum(octet_length(state)),0)::bigint AS bytes
+            FROM "BoardVersion" WHERE "boardId"=${id}`;
+          if (
+            !usage ||
+            usage.count >= 30 ||
+            Number(usage.bytes) + state.length > 32 * 1024 * 1024
+          )
+            throw new PayloadTooLargeException(
+              "버전 한도(30개 또는 32 MiB)에 도달했습니다. 소유자 또는 관리자가 이전 버전을 삭제한 뒤 다시 시도하세요.",
+            );
           const snapshot = await tx.boardVersion.create({
             data: {
               boardId: id,

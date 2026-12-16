@@ -102,84 +102,87 @@ async function persist(document: Document) {
     document.broadcastStateless("save-failed");
   }
 }
-export const server = new Server({
-  debounce: 450,
-  maxDebounce: 2000,
-  async onStateless({ document, connection, payload }) {
-    if (payload === "reconnected" && !connection.context.countedReconnect) {
-      connection.context.countedReconnect = true;
-      reconnected();
-    }
-    if (payload === "save-status")
-      connection.sendStateless(receipts.get(document) ?? "pending");
-    if (
-      payload === "retry-save" &&
-      !connection.readOnly &&
-      receipts.get(document) === "save-failed"
-    ) {
-      await document.saveMutex.runExclusive(async () => {
-        if (receipts.get(document) === "save-failed") await persist(document);
-      });
-    }
-  },
-  address: process.env.BIND_ADDRESS || "127.0.0.1",
-  port: 4101,
-  async onAuthenticate({ documentName, token, connectionConfig }) {
-    if (isDemo(documentName)) return {};
-    if (isTrial(documentName)) {
-      const now = Date.now(),
-        remaining = await redis.pttl(trialKey(documentName));
-      if (remaining <= 0 || !["trial-edit", "trial-view"].includes(token))
-        throw Error("Demo unavailable");
-      connectionConfig.readOnly = token === "trial-view";
-      return { expiresAt: now + remaining };
-    }
-    const editing = token.startsWith("edit:");
-    const hash = credential(editing ? token.slice(5) : token);
-    try {
-      const role = await authorize(hash, documentName);
-      if (editing && role === "VIEWER") throw Error("Read only");
-      connectionConfig.readOnly = role === "VIEWER";
-      return { hash, role };
-    } catch {
-      throw new Error("Access denied");
-    }
-  },
-  async connected({ connection }) {
-    if (await check(connection)) connectionOpened();
-  },
-  async beforeHandleMessage({ connection, update }) {
-    const message = new IncomingMessage(update);
-    message.readVarString();
-    // Only the server can broadcast persistence receipts and access changes.
-    if (message.readVarUint() === MessageType.BroadcastStateless)
-      throw new Error("Server-only message");
+export const server = new Server(
+  {
+    debounce: 450,
+    maxDebounce: 2000,
+    async onStateless({ document, connection, payload }) {
+      if (payload === "reconnected" && !connection.context.countedReconnect) {
+        connection.context.countedReconnect = true;
+        reconnected();
+      }
+      if (payload === "save-status")
+        connection.sendStateless(receipts.get(document) ?? "pending");
+      if (
+        payload === "retry-save" &&
+        !connection.readOnly &&
+        receipts.get(document) === "save-failed"
+      ) {
+        await document.saveMutex.runExclusive(async () => {
+          if (receipts.get(document) === "save-failed") await persist(document);
+        });
+      }
+    },
+    address: process.env.BIND_ADDRESS || "127.0.0.1",
+    port: 4101,
+    async onAuthenticate({ documentName, token, connectionConfig }) {
+      if (isDemo(documentName)) return {};
+      if (isTrial(documentName)) {
+        const now = Date.now(),
+          remaining = await redis.pttl(trialKey(documentName));
+        if (remaining <= 0 || !["trial-edit", "trial-view"].includes(token))
+          throw Error("Demo unavailable");
+        connectionConfig.readOnly = token === "trial-view";
+        return { expiresAt: now + remaining };
+      }
+      const editing = token.startsWith("edit:");
+      const hash = credential(editing ? token.slice(5) : token);
+      try {
+        const role = await authorize(hash, documentName);
+        if (editing && role === "VIEWER") throw Error("Read only");
+        connectionConfig.readOnly = role === "VIEWER";
+        return { hash, role };
+      } catch {
+        throw new Error("Access denied");
+      }
+    },
+    async connected({ connection }) {
+      if (await check(connection)) connectionOpened();
+    },
+    async beforeHandleMessage({ connection, update }) {
+      const message = new IncomingMessage(update);
+      message.readVarString();
+      // Only the server can broadcast persistence receipts and access changes.
+      if (message.readVarUint() === MessageType.BroadcastStateless)
+        throw new Error("Server-only message");
 
-    if (!(await check(connection))) throw new Error("Access denied");
+      if (!(await check(connection))) throw new Error("Access denied");
+    },
+    async onLoadDocument({ documentName, document }) {
+      const { id, generation } = address(documentName);
+      if (isTrial(documentName)) {
+        const state = await redis.getBuffer(trialKey(id));
+        if (!state) throw Error("Demo expired");
+        Y.applyUpdate(document, state);
+        receipts.set(document, receipt(document));
+        return;
+      }
+      const board = await db.board.findUnique({ where: { id, generation } });
+      if (!board && !isDemo(id)) throw Error("Old room");
+      if (board) Y.applyUpdate(document, board.state);
+      if (board && migratePoints(document))
+        await db.board.updateMany({
+          where: { id, generation },
+          data: { state: Buffer.from(Y.encodeStateAsUpdate(document)) },
+        });
+      if (board) receipts.set(document, receipt(document));
+    },
+    async onStoreDocument({ document }) {
+      await persist(document);
+    },
   },
-  async onLoadDocument({ documentName, document }) {
-    const { id, generation } = address(documentName);
-    if (isTrial(documentName)) {
-      const state = await redis.getBuffer(trialKey(id));
-      if (!state) throw Error("Demo expired");
-      Y.applyUpdate(document, state);
-      receipts.set(document, receipt(document));
-      return;
-    }
-    const board = await db.board.findUnique({ where: { id, generation } });
-    if (!board && !isDemo(id)) throw Error("Old room");
-    if (board) Y.applyUpdate(document, board.state);
-    if (board && migratePoints(document))
-      await db.board.updateMany({
-        where: { id, generation },
-        data: { state: Buffer.from(Y.encodeStateAsUpdate(document)) },
-      });
-    if (board) receipts.set(document, receipt(document));
-  },
-  async onStoreDocument({ document }) {
-    await persist(document);
-  },
-});
+  { maxPayload: 8 * 1024 * 1024 },
+);
 export async function recheck(boardId?: string) {
   const tasks: Promise<boolean>[] = [];
   for (const [id, doc] of server.hocuspocus.documents) {

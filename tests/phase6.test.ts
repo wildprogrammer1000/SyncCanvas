@@ -315,3 +315,38 @@ test("최종 인수: 아이디 초대 → 권한 전환 → 공동 편집 → �
     await browser.close();
   }
 }, 55000);
+
+test("버전 한도에서 자동 백업이 불가능하면 복원도 취소하고 관리자만 기록을 삭제한다", async () => {
+  const owner = await account(),
+    other = await account();
+  const space = (await owner.me()).spaces[0]!;
+  const { id } = await owner.call(
+    "/workspaces/" + space.id + "/boards",
+    "POST",
+    { name: "버전 한도" },
+  );
+  const path = "/boards/" + id + "/versions";
+  const data = { generation: 0, name: "기록" };
+  const first = await owner.call(path, "POST", data);
+  for (let i = 1; i < 29; i++) await owner.call(path, "POST", data);
+  const results = await Promise.all(
+    [1, 2].map(() =>
+      fetch(base + path, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer " + owner.token,
+        },
+        body: JSON.stringify(data),
+      }),
+    ),
+  );
+  expect(results.map((r) => r.status).sort()).toEqual([201, 413]);
+  const item = path + "/" + first.id;
+  await owner.call(item + "/restore", "POST", { generation: 0 }, 413);
+  expect((await owner.call("/boards/" + id)).generation).toBe(0);
+  await other.call(item, "DELETE", undefined, 404);
+  await owner.call(item, "DELETE");
+  await owner.call(path, "POST", data);
+  expect(await owner.call(path)).toHaveLength(30);
+}, 20000);
