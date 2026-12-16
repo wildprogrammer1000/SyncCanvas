@@ -9,6 +9,7 @@ import {
   roles,
   sessionKey,
 } from "./api";
+import { cachedBoard } from "./offline";
 import { Dashboard } from "./dashboard";
 
 export default function Page() {
@@ -49,6 +50,7 @@ export default function Page() {
   }
   const [revision, reloadShare] = useState(0);
   const denied = useCallback((changed = false) => {
+    void cachedBoard(null);
     if (changed && location.hash.startsWith("#share=")) {
       setScreen("loading");
       reloadShare((value) => value + 1);
@@ -84,6 +86,14 @@ export default function Page() {
     }
     let live = true;
     async function load() {
+      const local =
+        !navigator.onLine && (id || link) ? await cachedBoard() : undefined;
+      if (!live) return;
+      if (local) {
+        setBoard(local);
+        setScreen("board");
+        return;
+      }
       try {
         if (link !== null) {
           const result = await request<OpenBoard | { loginRequired: true }>(
@@ -97,6 +107,7 @@ export default function Page() {
             return;
           }
           if (!signedIn) setGuestToken("share:" + link);
+          await cachedBoard(result);
           if (!live) return;
           setBoard(result);
           setScreen("board");
@@ -106,6 +117,8 @@ export default function Page() {
           );
           if (!live) return;
           if (result.archived) throw new Error("보관된 보드입니다.");
+          await cachedBoard(result);
+          if (!live) return;
           setBoard(result);
           setScreen("board");
         } else {
@@ -116,6 +129,17 @@ export default function Page() {
         }
       } catch (e) {
         if (live) {
+          const saved =
+            e instanceof TypeError && (id || link)
+              ? await cachedBoard()
+              : undefined;
+          if (!live) return;
+          if (saved) {
+            setBoard(saved);
+            setScreen("board");
+            return;
+          }
+          if (!(e instanceof TypeError)) void cachedBoard(null);
           setError(message(e));
           setScreen("denied");
         }
@@ -179,6 +203,7 @@ export default function Page() {
   if (screen === "board" && board)
     return (
       <Editor
+        generation={board.generation}
         name={board.id}
         title={board.name}
         username={board.username}

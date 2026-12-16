@@ -10,3 +10,4 @@ coverage/
 test-results/
 playwright-report/
 next-env.d.ts
+/apps/web/public/board-offline.html

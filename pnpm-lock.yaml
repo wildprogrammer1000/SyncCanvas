@@ -118,6 +118,9 @@ importers:
       '@types/react-dom':
         specifier: '19'
         version: 19.3.0(@types/react@19.3.4)
+      esbuild:
+        specifier: 0.28.2
+        version: 0.28.2
       postcss:
         specifier: latest
         version: 8.5.35
