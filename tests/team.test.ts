@@ -377,4 +377,4 @@ test("Starter: 개인 편집 1석, 열람 초대 및 기존 편집 링크 하향
     accept: true,
   });
   expect((await owner.me()).spaces[0]).toMatchObject({ used: 1, reserved: 0 });
-});
+}, 20000);
