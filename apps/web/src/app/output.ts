@@ -1,3 +1,5 @@
+import { layoutText } from "./typography";
+import { readyFonts } from "./webfonts";
 import { applyMask, masks } from "./clipping";
 import { flags, withOpacity } from "./frames";
 import { fontFamily, corner, bounds, type Shape } from "./geometry";
@@ -13,6 +15,7 @@ export async function output(
   images: Map<string, HTMLImageElement>,
   format: "PNG" | "SVG",
 ) {
+  await readyFonts(items);
   const { hidden } = flags(items);
   items = items.filter((s) => !hidden.has(s.id));
   const chain = masks(items);
@@ -117,6 +120,37 @@ export async function output(
         );
         break;
       case "text": {
+        if (s.size) {
+          if (s.crop) {
+            const id = "text-" + svg.childElementCount;
+            const clip = node("clipPath", { id });
+            clip.append(node("rect", rect));
+            svg.append(clip);
+            group.setAttribute("clip-path", "url(#" + id + ")");
+          }
+          for (const p of layoutText(s).pieces) {
+            const el = node("text", {
+              x: rect.x + p.x,
+              y: rect.y + p.y,
+              fill: p.color,
+              "font-size": p.size,
+              "font-family": p.family,
+              "font-weight": p.weight,
+              "font-style": p.italic ? "italic" : "normal",
+              "letter-spacing": p.spacing,
+              "text-decoration":
+                p.link && p.decoration === "none" ? "underline" : p.decoration,
+              style: "white-space:pre",
+            });
+            el.textContent = p.text;
+            if (p.link) {
+              const a = node("a", { href: p.link });
+              a.append(el);
+              group.append(a);
+            } else group.append(el);
+          }
+          break;
+        }
         const lines = s.text.split("\n"),
           lh = s.h / lines.length;
         ctx.font = lh * 0.76 + "px " + fontFamily(s);

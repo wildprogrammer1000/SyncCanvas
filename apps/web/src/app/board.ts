@@ -1,3 +1,5 @@
+import { metrics, fitText, sizeOf, layoutText } from "./typography";
+import { loadFont, readyFonts, watchFonts } from "./webfonts";
 import { automatic } from "./auto-layout";
 import { resizeTree } from "./constraints";
 import { IndexeddbPersistence } from "y-indexeddb";
@@ -22,7 +24,6 @@ import {
   angleLabel,
   rotationHandle,
   fit,
-  fontFamily,
   handles,
   origin,
   turn,
@@ -152,7 +153,9 @@ export function mountBoard(
   );
   const comments = reviews(doc, (notes) => publish({ notes, save: "pending" }));
   let unavailable = new Set<string>();
+  let reflowing = false;
   const store = objectStore(doc, (items) => {
+    void readyFonts(items);
     const state = flags(items);
     unavailable = new Set([...state.hidden, ...state.locked]);
     if (drag?.base.length && ["resize", "rotate", "move"].includes(drag.kind)) {
@@ -168,7 +171,7 @@ export function mountBoard(
     }
     publish({
       items,
-      save: "pending",
+      ...(reflowing ? {} : { save: "pending" as const }),
       selected: panel.selected.length
         ? expand(
             items,
@@ -177,6 +180,18 @@ export function mountBoard(
         : panel.selected,
     });
   });
+  const unwatch = watchFonts(() => {
+    if (!disposed) {
+      reflowing = true;
+      try {
+        store.refresh();
+        input?.dispatchEvent(new Event("input"));
+      } finally {
+        reflowing = false;
+      }
+    }
+  });
+  void loadFont({ font: "noto" });
   const history = localHistory(doc, publish);
   function undo(redo = false) {
     if (!writable() || input || drag) return;
@@ -513,49 +528,65 @@ export function mountBoard(
     el.className = "canvas-text";
     el.setAttribute("aria-label", "텍스트 입력");
     el.value = s.text;
-    el.wrap = "off";
+    const m = metrics(s),
+      p = screen(view, s),
+      z = view.zoom;
+    el.wrap = s.box === "width" ? "off" : "soft";
     el.placeholder = "텍스트 입력";
-    const p = screen(view, s),
-      z = view.zoom,
-      lh = s.h / s.text.split("\n").length;
     Object.assign(el.style, {
       left: p.x - (s.w * z) / 2 + "px",
       top: p.y - (s.h * z) / 2 + "px",
-      transformOrigin: (s.w * z) / 2 + "px " + (s.h * z) / 2 + "px",
-      transform: "rotate(" + s.angle + "rad)",
-      font: lh * 0.76 * z + "px " + fontFamily(s),
-      lineHeight: lh * z + "px",
+      transformOrigin: s.w / 2 + "px " + s.h / 2 + "px",
+      transform:
+        "translate(" +
+        ((z - 1) * s.w) / 2 +
+        "px," +
+        ((z - 1) * s.h) / 2 +
+        "px) rotate(" +
+        s.angle +
+        "rad) scale(" +
+        z +
+        ")",
+      font: m.font,
+      lineHeight: m.height + "px",
+      letterSpacing: m.spacing + "px",
       color: s.color,
+      textAlign: s.justify ?? "left",
+      textDecoration: m.decoration,
+      overflowWrap: "anywhere",
+      border: "none",
     });
     function grow() {
-      el.style.width = Math.max(160, s.w * z) + "px";
-      el.style.height = Math.max(30, s.h * z) + "px";
-      el.style.width = el.scrollWidth + 8 + "px";
-      el.style.height = el.scrollHeight + 2 + "px";
+      const layout = layoutText({
+        ...s,
+        runs: undefined,
+        text: el.value,
+        limit: 0,
+      });
+      el.style.width =
+        (s.box === "width" ? Math.max(100, layout.w + 2) : s.w) + "px";
+      el.style.height =
+        Math.max(s.box === "fixed" ? s.h : 0, layout.h + 2) + "px";
+      el.style.height =
+        Math.max(parseFloat(el.style.height), el.scrollHeight) + "px";
     }
     el.oninput = grow;
     el.addEventListener("commit", () => {
       const text = el.value;
-      if (!writable() || !text.trim() || text === s.text) return;
-      ctx.save();
-      ctx.font = lh * 0.76 + "px " + fontFamily(s);
-      const lines = text.split("\n"),
-        w =
-          lines.reduce(
-            (m, line) => Math.max(m, ctx.measureText(line).width),
-            12,
-          ) + 2,
-        h = lh * lines.length;
-      ctx.restore();
-      const delta = turn((w - s.w) / 2, (h - s.h) / 2, s.angle);
-      const next = {
+      if (
+        !writable() ||
+        !text.trim() ||
+        text === s.text ||
+        unavailable.has(s.id)
+      )
+        return;
+      const next = fitText({
         ...s,
+        size: sizeOf(s),
+        box: s.box ?? "width",
         text,
-        w,
-        h,
-        x: s.x + delta.x,
-        y: s.y + delta.y,
-      };
+        runs: undefined,
+      });
       if (fresh) store.add([next]);
       else store.change([s], [next]);
       publish({ selected: [s.id], tool: "select" });
@@ -668,10 +699,6 @@ export function mountBoard(
       }
     } else if (kind !== "pan") {
       if (!writable()) return;
-      if (kind === "text") {
-        edit(create("text", { x: start.x + 60, y: start.y + 16 }), true);
-        return;
-      }
       base = [create(kind, start)];
     }
     drag = {
@@ -837,6 +864,19 @@ export function mountBoard(
             store.change(g.base, preview, true);
           } else store.change(g.base, preview);
         }
+      } else if (kind === "text") {
+        const click = Math.hypot(a.x - b.x, a.y - b.y) * view.zoom < 4;
+        edit(
+          {
+            ...preview[0]!,
+            ...(click ? { x: a.x + 60, y: a.y + 16 } : {}),
+            box: click ? "width" : "fixed",
+            font: "noto",
+            size: 24,
+            weight: 400,
+          },
+          true,
+        );
       } else if (panel.simulate && kind === "circle") {
         draft = preview[0]!;
         publish({ failed: true, simulate: false });
@@ -1350,6 +1390,7 @@ export function mountBoard(
       publish({ tool: "select", selected: [shape.id] });
     },
     async exportFile(format: "PNG" | "SVG", selected: boolean) {
+      await readyFonts(panel.items);
       const hidden = flags(panel.items).hidden;
       const items = (selected ? subtree() : panel.items).filter(
         (s) => !hidden.has(s.id),
@@ -1391,6 +1432,7 @@ export function mountBoard(
     },
     destroy() {
       disposed = true;
+      unwatch();
       window.removeEventListener("offline", disconnect);
       window.removeEventListener("online", reconnect);
       stop();

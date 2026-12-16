@@ -439,6 +439,10 @@ export function ReviewTools({
                 포함되지 않습니다.
               </p>
               <div className="row">
+                <small>
+                  SVG는 편집 가능한 텍스트로 저장됩니다. 뷰어에 따라 서체가
+                  달라질 수 있습니다.
+                </small>
                 {(["PNG", "SVG"] as const).map((f) => (
                   <button
                     className="primary"

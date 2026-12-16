@@ -1,3 +1,4 @@
+import { fitText } from "./typography";
 import { automatic, layoutFrame } from "./auto-layout";
 import { resizeChild } from "./constraints";
 import { local, absolute, bounds, turn, type Shape } from "./geometry";
@@ -107,8 +108,9 @@ export function project(rows: Shape[]) {
       p && s.relative
         ? { ...s, ...absolute(p, s.x, s.y), angle: p.angle + s.angle }
         : s;
-    origins.set(s.id, next);
-    return next;
+    const fittedText = fitText(next);
+    origins.set(s.id, fittedText);
+    return fittedText;
   });
   const hasLayout = list.some(automatic);
 

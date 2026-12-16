@@ -1,3 +1,4 @@
+import { fitText } from "./typography";
 import { absolute, type Shape } from "./geometry";
 
 export const automatic = (s?: Shape) =>
@@ -26,7 +27,13 @@ export function layoutFrame(box: Shape, children: Shape[]) {
     thickness: number;
     flex: number;
   }[] = [];
-  const kids = children.filter((s) => !s.hidden);
+  const kids = children
+    .filter((s) => !s.hidden)
+    .map((s) =>
+      vertical && !hugCross && s.sizingX === "fill"
+        ? fitText({ ...s, w: Math.max(1, box.w - 2 * pad) })
+        : s,
+    );
   const cell = grid
     ? hug
       ? kids.reduce((m, s) => Math.max(m, s.w), 1)
@@ -54,6 +61,18 @@ export function layoutFrame(box: Shape, children: Shape[]) {
   const length = hug
     ? lines.reduce((n, l) => Math.max(n, l.length), 1)
     : available;
+  if (!vertical && !hug)
+    for (const l of lines) {
+      l.items = l.items.map((s) =>
+        s.sizingX === "fill"
+          ? fitText({
+              ...s,
+              w: grid ? cell : Math.max(1, (length - l.length) / l.flex),
+            })
+          : s,
+      );
+      l.thickness = l.items.reduce((n, s) => Math.max(n, s.h), 0);
+    }
   const thickness = hugCross
     ? Math.max(
         1,

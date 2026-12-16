@@ -63,6 +63,9 @@ export function objectStore(doc: Y.Doc, notify: (items: Shape[]) => void) {
         rows.set(id, s);
       else rows.delete(id);
     }
+    refresh();
+  });
+  function refresh() {
     // Read old flat group IDs without writing to another user's board on open.
     const grouped = new Map<string, Shape[]>();
     const source = [...rows.values()];
@@ -89,7 +92,7 @@ export function objectStore(doc: Y.Doc, notify: (items: Shape[]) => void) {
     );
     origins = next.origins;
     notify(next.list);
-  });
+  }
   function write(item: Shape) {
     const row = new Y.Map<unknown>();
     objects.set(item.id, row);
@@ -132,6 +135,7 @@ export function objectStore(doc: Y.Doc, notify: (items: Shape[]) => void) {
     }
   }
   return {
+    refresh,
     add(items: Shape[]) {
       doc.transact(() => {
         migrate();

@@ -1,3 +1,4 @@
+import { layoutText } from "./typography";
 import {
   fontFamily,
   corner,
@@ -70,6 +71,31 @@ export function paint(
         ctx.stroke();
         break;
       case "text": {
+        if (s.size) {
+          const layout = layoutText(s);
+          if (s.crop) {
+            ctx.beginPath();
+            ctx.rect(x, y, s.w, s.h);
+            ctx.clip();
+          }
+          ctx.textBaseline = "alphabetic";
+          for (const p of layout.pieces) {
+            ctx.fillStyle = p.color;
+            ctx.font = p.font;
+            ctx.letterSpacing = p.spacing + "px";
+            ctx.fillText(p.text, x + p.x, y + p.y);
+            if (p.decoration !== "none" || p.link)
+              ctx.fillRect(
+                x + p.x,
+                y +
+                  p.y +
+                  p.size * (p.decoration === "line-through" ? -0.3 : 0.1),
+                p.w,
+                p.size / 16,
+              );
+          }
+          break;
+        }
         const lines = s.text.split("\n"),
           line = s.h / lines.length;
         ctx.font = line * 0.76 + "px " + fontFamily(s);
