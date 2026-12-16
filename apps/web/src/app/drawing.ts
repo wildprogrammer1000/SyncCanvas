@@ -6,6 +6,7 @@ export function paint(
   z: number,
   selected: boolean,
   controls: boolean,
+  image?: HTMLImageElement,
 ) {
   ctx.save();
   ctx.translate(s.x, s.y);
@@ -14,6 +15,15 @@ export function paint(
   const x = -s.w / 2,
     y = -s.h / 2;
   switch (s.type) {
+    case "image":
+      if (image) ctx.drawImage(image, x, y, s.w, s.h);
+      else {
+        ctx.fillStyle = "#edeafb";
+        ctx.fillRect(x, y, s.w, s.h);
+        ctx.fillStyle = "#5147a5";
+        ctx.fillText("이미지", x + 4, 0, s.w);
+      }
+      break;
     case "rect":
       ctx.fillRect(x, y, s.w, s.h);
       break;

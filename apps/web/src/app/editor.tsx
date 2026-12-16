@@ -1,4 +1,5 @@
 "use client";
+import { ReviewTools } from "./review-ui";
 import { Modal } from "./modal";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -358,6 +359,12 @@ export function Editor({
           className="dots"
           ref={canvas}
         />
+        <ReviewTools
+          panel={panel}
+          engine={engine.current}
+          write={canChange}
+          editable={editable && !name.startsWith("demo-")}
+        />
         <nav aria-label="캔버스 도구">
           {(Object.keys(tools) as Tool[]).map((t) => {
             const [label, Icon] = tools[t];
@@ -416,6 +423,13 @@ export function Editor({
             저장 실패 체험 · 반투명 원은 이 탭에만 있어요.
             <button onClick={() => engine.current?.retry()}>재시도</button>
             <button onClick={() => engine.current?.discard()}>버리기</button>
+          </div>
+        ) : panel.assetError ? (
+          <div className="notice" role="alert">
+            이미지 로드 실패
+            <button onClick={() => engine.current?.retryImages()}>
+              다시 불러오기
+            </button>
           </div>
         ) : panel.simulate ? (
           <div className="notice">다음 원 추가 시 저장 실패를 체험합니다.</div>
@@ -487,22 +501,24 @@ export function Editor({
               )}
               {canChange && (
                 <>
-                  <div className="swatches">
-                    {colors.map((color, i) => (
-                      <button
-                        key={color}
-                        title={
-                          ["보라", "주황", "초록", "파랑", "분홍", "먹색"][i]
-                        }
-                        aria-label={
-                          ["보라", "주황", "초록", "파랑", "분홍", "먹색"][i]
-                        }
-                        aria-pressed={item.color === color}
-                        style={{ background: color }}
-                        onClick={() => engine.current?.color(color)}
-                      />
-                    ))}
-                  </div>
+                  {item.type !== "image" && (
+                    <div className="swatches">
+                      {colors.map((color, i) => (
+                        <button
+                          key={color}
+                          title={
+                            ["보라", "주황", "초록", "파랑", "분홍", "먹색"][i]
+                          }
+                          aria-label={
+                            ["보라", "주황", "초록", "파랑", "분홍", "먹색"][i]
+                          }
+                          aria-pressed={item.color === color}
+                          style={{ background: color }}
+                          onClick={() => engine.current?.color(color)}
+                        />
+                      ))}
+                    </div>
+                  )}
                   <div className="actions">
                     {(Object.keys(actions) as (keyof typeof actions)[]).map(
                       (k) => {

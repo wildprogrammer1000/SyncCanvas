@@ -1,5 +1,6 @@
 import { IndexeddbPersistence } from "y-indexeddb";
 import { prepareShell } from "./offline";
+import { boardAssets } from "./assets";
 import { localHistory, matchesReceipt } from "./history";
 import { presence, type Person } from "./presence";
 import * as Y from "yjs";
@@ -21,7 +22,7 @@ import {
 } from "./geometry";
 import { font, marquee, paint, prepare } from "./drawing";
 import { objectStore } from "./objects";
-export type Tool = "select" | "pan" | Kind;
+export type Tool = "select" | "pan" | Exclude<Kind, "image">;
 export const colors = [
   "#6455e9",
   "#ff815c",
@@ -35,6 +36,7 @@ type Panel = {
   localWriting: boolean;
   unsent: boolean;
   localError: boolean;
+  assetError: boolean;
   canUndo: boolean;
   canRedo: boolean;
   people: Person[];
@@ -54,6 +56,7 @@ export const initial: Panel = {
   localWriting: false,
   unsent: false,
   localError: false,
+  assetError: false,
   canUndo: false,
   canRedo: false,
   people: [],
@@ -112,6 +115,13 @@ export function mountBoard(
     if (!disposed)
       publish({ local: false, localError: true, localWriting: false });
   };
+  const assets = boardAssets(
+    name,
+    token,
+    draw,
+    () => publish({ assetError: true }),
+    cache,
+  );
   const store = objectStore(doc, (items) => {
     const ids = new Set(items.map((s) => s.id));
     if (
@@ -168,6 +178,7 @@ export function mountBoard(
         view.zoom,
         selected.has(s.id),
         writable() && selected.size === 1,
+        s.type === "image" ? assets.get(s.asset) : undefined,
       );
     }
     for (const s of pre.values()) paint(ctx, s, view.zoom, false, false);
@@ -269,6 +280,8 @@ export function mountBoard(
   };
   const reconnect = () => {
     void provider.connect();
+    publish({ assetError: false });
+    assets.retry();
   };
   if (offline) {
     window.addEventListener("offline", disconnect);
@@ -746,6 +759,29 @@ export function mountBoard(
           : [id],
       });
     },
+    retryImages() {
+      publish({ assetError: false });
+      assets.retry();
+    },
+    async upload(file: File, signal: AbortSignal) {
+      if (!writable()) throw Error("편집할 수 없습니다.");
+      const { id, image } = await assets.upload(file, signal);
+      signal.throwIfAborted();
+      if (!writable()) throw Error("연결을 확인한 뒤 다시 시도하세요.");
+      const scale = Math.min(
+        1,
+        (canvas.clientWidth * 0.65) / (view.zoom * image.naturalWidth),
+        (canvas.clientHeight * 0.65) / (view.zoom * image.naturalHeight),
+      );
+      const shape = {
+        ...create("image", world(view, center())),
+        asset: id,
+        w: image.naturalWidth * scale,
+        h: image.naturalHeight * scale,
+      };
+      store.add([shape]);
+      publish({ tool: "select", selected: [shape.id] });
+    },
     color(color: string) {
       if (!writable() || drag) return;
       const group = chosen();
@@ -797,6 +833,7 @@ export function mountBoard(
         canvas.onpointercancel =
         canvas.onlostpointercapture =
           null;
+      assets.destroy();
       peers?.destroy();
       peers = undefined;
       history.destroy();

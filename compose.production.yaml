@@ -34,10 +34,15 @@ services:
     <<: *service
     image: ${APP_IMAGE:?required}
     working_dir: /api/apps/api
+    volumes: ["assets:/api/apps/api/.board-assets:ro"]
     command: ["node", "dist/main.js"]
     mem_limit: 240m
     ports: ["127.0.0.1:14100:4100", "127.0.0.1:14101:4101"]
     environment:
+      ASSET_ENV: production
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_SESSION_TOKEN: ${AWS_SESSION_TOKEN:-}
       BIND_ADDRESS: 0.0.0.0
       PORT: "4100"
       SITE_URL: https://synccanvas.seungjuh.com
@@ -70,4 +75,5 @@ services:
       timeout: 5s
       retries: 3
 volumes:
+  assets:
   data:

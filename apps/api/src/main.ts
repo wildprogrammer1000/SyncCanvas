@@ -2,6 +2,7 @@ import "reflect-metadata";
 import "dotenv/config";
 import { VersionsController } from "./versions";
 import { SharingController } from "./sharing";
+import { AssetsController } from "./assets";
 import { TeamController, locked } from "./team";
 import {
   Controller,
@@ -385,6 +386,7 @@ class AppController {
   controllers: [
     AppController,
     TeamController,
+    AssetsController,
     SharingController,
     VersionsController,
   ],

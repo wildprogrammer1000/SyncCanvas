@@ -1,6 +1,6 @@
 export type Point = { x: number; y: number };
 export type View = Point & { zoom: number };
-export type Kind = "rect" | "circle" | "line" | "text";
+export type Kind = "rect" | "circle" | "line" | "text" | "image";
 export type Shape = Point & {
   id: string;
   type: Kind;
@@ -10,12 +10,15 @@ export type Shape = Point & {
   order: number;
   color: string;
   text: string;
+  group?: string;
+  asset?: string;
 };
 export const labels = {
   circle: "원",
   rect: "사각형",
   line: "선",
   text: "텍스트",
+  image: "이미지",
 };
 export const origin: View = { x: 0, y: 0, zoom: 1 };
 export const screen = (v: View, p: Point) => ({
@@ -91,8 +94,7 @@ export function resizeShape(s: Shape, p: Point, u: number, v: number) {
   const d = turn((w * u) / 2, (h * v) / 2, s.angle);
   return { ...s, w, h, x: anchor.x + d.x, y: anchor.y + d.y };
 }
-export function fit(items: Shape[], width: number, height: number) {
-  if (!items.length) return origin;
+export function bounds(items: Shape[]) {
   let l = Infinity,
     t = Infinity,
     r = -Infinity,
@@ -107,10 +109,15 @@ export function fit(items: Shape[], width: number, height: number) {
     t = Math.min(t, s.y - h);
     b = Math.max(b, s.y + h);
   }
+  return { l, r, t, b, cx: (l + r) / 2, cy: (t + b) / 2 };
+}
+export function fit(items: Shape[], width: number, height: number) {
+  if (!items.length) return origin;
+  const { l, r, t, b } = bounds(items);
   const zoom = Math.min(
     4,
-    Math.max(1, width - 200) / (r - l),
-    Math.max(1, height - 144) / (b - t),
+    Math.max(1, width - Math.min(200, width * 0.15)) / (r - l),
+    Math.max(1, height - Math.min(144, height * 0.24)) / (b - t),
   );
   return {
     zoom,

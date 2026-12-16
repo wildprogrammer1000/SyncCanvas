@@ -81,6 +81,7 @@ model BoardVersion {
 }
 
 model Board {
+  assetNamespace String         @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   generation     Int            @default(0)
   versions       BoardVersion[]
   id             String         @id @default(cuid())
