@@ -271,6 +271,7 @@ export function mountBoard(
       });
     }
   }
+  let wasSynced = false;
   const provider = new HocuspocusProvider({
     url: process.env.NEXT_PUBLIC_WS_URL || "ws://127.0.0.1:4101",
     name: room,
@@ -297,6 +298,8 @@ export function mountBoard(
     },
     onSynced: ({ state }) => {
       if (state) {
+        if (wasSynced) provider.sendStateless("reconnected");
+        wasSynced = true;
         publish({ status: "online" });
         provider.sendStateless("save-status");
         if (!editable && canvas.clientWidth < 700) fitAll();

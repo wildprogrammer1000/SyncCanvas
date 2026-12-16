@@ -13,7 +13,10 @@ test("체험 링크 격리, 저장, 만료 및 재입장 차단", async () => {
   const key = (id: string) =>
     "sync:demo:" + createHash("sha256").update(id).digest("hex");
   const ids: string[] = [];
+  const metrics = async () =>
+    (await fetch("http://127.0.0.1:4100/health/metrics")).json();
   try {
+    const before = await metrics();
     async function open(link?: string) {
       const page = await browser.newPage();
       page.setDefaultTimeout(9000);
@@ -48,6 +51,7 @@ test("체험 링크 격리, 저장, 만료 및 재입장 차단", async () => {
     ).toBe(true);
     expect(await b.locator(".layers button").count()).toBe(0);
     expect(await db.board.count({ where: { id: { in: ids } } })).toBe(0);
+    expect((await metrics()).saves).toBeGreaterThan(before.saves);
     await store.pexpire(k, 100);
     await viewer.getByText(/체험 기간이 끝났거나/).waitFor();
     await viewer.goto(link);
