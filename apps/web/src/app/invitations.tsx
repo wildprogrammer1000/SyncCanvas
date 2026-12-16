@@ -25,6 +25,7 @@ const labels = { VIEWER: "읽기 전용", EDITOR: "편집 가능" };
 
 export function Invitations({ id, owner }: { id: string; owner: boolean }) {
   const [settings, setSettings] = useState<Settings>();
+  const [rotating, setRotating] = useState(false);
   const [username, setUsername] = useState("");
   const [busy, setBusy] = useState(false),
     [copied, setCopied] = useState(false),
@@ -49,6 +50,7 @@ export function Invitations({ id, owner }: { id: string; owner: boolean }) {
     setError("");
     setBusy(true);
     setCopied(false);
+    setRotating(false);
     try {
       const updated = await request<Settings>(path, "PATCH", data);
       setSettings(updated);
@@ -131,6 +133,30 @@ export function Invitations({ id, owner }: { id: string; owner: boolean }) {
               {copied ? <Check size={16} /> : <Copy size={16} />}
               {copied ? "복사됨" : "링크 복사"}
             </button>
+          </div>
+          <div className="renew-link">
+            {rotating ? (
+              <>
+                <p>
+                  기존 주소와 해당 주소로만 참여한 사용자의 접근이 종료됩니다.
+                  아이디 초대와 멤버 권한은 유지됩니다.
+                </p>
+                <div className="row">
+                  <button onClick={() => setRotating(false)}>취소</button>
+                  <button
+                    className="primary"
+                    onClick={() => change({ type: "rotate" })}
+                  >
+                    재발급 확정
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <button onClick={() => setRotating(true)}>링크 재발급</button>
+                <small>링크를 끄거나 재발급하면 이전 주소는 폐기됩니다.</small>
+              </>
+            )}
           </div>
           <label>접근 가능 사용자</label>
           <div className="share-scope">
