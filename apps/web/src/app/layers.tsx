@@ -171,7 +171,9 @@ export const LayerList = memo(function LayerList({
                     ) : (
                       <i style={{ background: s.color }} />
                     )}
-                    {s.group && <Layers size={14} aria-hidden="true" />}
+                    {s.type === "group" && (
+                      <Layers size={14} aria-hidden="true" />
+                    )}
                     <span>
                       {s.type === "text"
                         ? s.text

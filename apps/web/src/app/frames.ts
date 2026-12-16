@@ -1,12 +1,11 @@
-import { bounds, turn, type Shape } from "./geometry";
+import { local, absolute, bounds, turn, type Shape } from "./geometry";
 
-// Keep world coordinates in the document. A parent always precedes its
+export const container = (s: Shape) => s.type === "frame" || s.type === "group";
+// Project parents before children. A parent always precedes its
 // descendants in the paint list, even after concurrent layer changes.
 export function hierarchy(sorted: Shape[], reverse = false) {
   if (!sorted.some((s) => s.parent)) return sorted;
-  const frames = new Set(
-    sorted.filter((s) => s.type === "frame").map((s) => s.id),
-  );
+  const frames = new Set(sorted.filter(container).map((s) => s.id));
   const children = new Map<string, Shape[]>(),
     roots: Shape[] = [];
   for (const s of sorted) {
@@ -35,7 +34,7 @@ export function hierarchy(sorted: Shape[], reverse = false) {
   // Break cycles from malformed or concurrently reparented documents.
   if (result.length !== sorted.length)
     for (const s of sorted)
-      if (s.type === "frame" && !seen.has(s.id)) visit([{ ...s, parent: "" }]);
+      if (container(s) && !seen.has(s.id)) visit([{ ...s, parent: "" }]);
   return result;
 }
 
@@ -82,8 +81,53 @@ export function rotateItems(items: Shape[], angle: number, snap: boolean) {
 
 // Inherit opacity without mutating child values or writing derived state to Yjs.
 export function withOpacity(s: Shape, parents: Map<string, number>) {
-  const inherited = s.parent ? parents.get(s.parent) ?? 1 : 1;
+  const inherited = s.parent ? (parents.get(s.parent) ?? 1) : 1;
   const opacity = inherited * (s.opacity ?? 1);
-  if (s.type === "frame") parents.set(s.id, opacity);
+  if (container(s)) parents.set(s.id, opacity);
   return inherited === 1 ? s : { ...s, opacity };
+}
+
+// The stored pivot stays fixed when editing a child. A group's selectable
+// bounds, unlike that pivot, follow the rotated extents of its children.
+export function fitted(box: Shape, kids: Shape[]) {
+  if (!kids.length) return box;
+  const b = bounds(
+    kids.map((s) => ({ ...s, ...local(box, s), angle: s.angle - box.angle })),
+  );
+  return { ...box, ...absolute(box, b.cx, b.cy), w: b.r - b.l, h: b.b - b.t };
+}
+export function project(rows: Shape[]) {
+  const origins = new Map<string, Shape>();
+  const children = new Map<string, Shape[]>();
+  const list = hierarchy(rows).map((s) => {
+    const p = origins.get(s.parent ?? "");
+    const next =
+      p && s.relative
+        ? { ...s, ...absolute(p, s.x, s.y), angle: p.angle + s.angle }
+        : s;
+    origins.set(s.id, next);
+    return next;
+  });
+  for (let i = list.length - 1; i >= 0; i--) {
+    let s = list[i]!;
+    if (s.type === "group") s = list[i] = fitted(s, children.get(s.id) ?? []);
+    if (s.parent) {
+      if (!children.has(s.parent)) children.set(s.parent, []);
+      children.get(s.parent)!.push(s);
+    }
+  }
+  return { list, origins };
+}
+export function encodePose(s: Shape, p?: Shape) {
+  if (!p) return s.relative ? { ...s, relative: false } : s;
+  return { ...s, ...local(p, s), angle: s.angle - p.angle, relative: true };
+}
+export function flags(items: Shape[]) {
+  const hidden = new Set<string>(),
+    locked = new Set<string>();
+  for (const s of items) {
+    if (s.hidden || hidden.has(s.parent ?? "")) hidden.add(s.id);
+    if (s.locked || locked.has(s.parent ?? "")) locked.add(s.id);
+  }
+  return { hidden, locked };
 }

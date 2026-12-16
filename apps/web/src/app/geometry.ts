@@ -1,6 +1,7 @@
 export type Point = { x: number; y: number };
 export type View = Point & { zoom: number };
-export type Kind = "rect" | "circle" | "line" | "text" | "image" | "frame";
+export type Kind =
+  "rect" | "circle" | "line" | "text" | "image" | "frame" | "group";
 export const fonts = {
   system: ["기본", "system-ui, sans-serif"],
   sans: ["고딕", "Arial, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif"],
@@ -21,12 +22,31 @@ export type Shape = Point & {
   text: string;
   group?: string;
   parent?: string;
+  relative?: boolean;
+  name?: string;
+  hidden?: boolean;
+  locked?: boolean;
+  clip?: boolean;
+  fill?: string;
+  stroke?: boolean;
+  horizontal?: Constraint;
+  vertical?: Constraint;
+  layout?: "none" | "row" | "column" | "grid";
+  gap?: number;
+  padding?: number;
+  columns?: number;
+  wrap?: boolean;
+  align?: "start" | "center" | "end";
+  sizingX?: "fixed" | "hug" | "fill";
+  sizingY?: "fixed" | "hug" | "fill";
   opacity?: number;
   radius?: number;
   font?: keyof typeof fonts;
   asset?: string;
 };
+export type Constraint = "start" | "end" | "both" | "center" | "scale";
 export const labels = {
+  group: "그룹",
   frame: "프레임",
   circle: "원",
   rect: "사각형",

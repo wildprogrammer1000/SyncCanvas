@@ -25,11 +25,18 @@ import {
   world,
   zoomAt,
 } from "./geometry";
-import { descendants, makeFrame, rotateItems } from "./frames";
+import {
+  container,
+  flags,
+  fitted,
+  descendants,
+  makeFrame,
+  rotateItems,
+} from "./frames";
 import { marquee, paint, prepare } from "./drawing";
 import { drawScene, viewport, pickShape } from "./scene";
 import { objectStore } from "./objects";
-export type Tool = "select" | "pan" | Exclude<Kind, "image" | "frame">;
+export type Tool = "select" | "pan" | Exclude<Kind, "image" | "group">;
 export const colors = [
   "#6455e9",
   "#ff815c",
@@ -517,8 +524,20 @@ export function mountBoard(
     el.focus();
     el.select();
   }
-  function pick(p: Point) {
-    return pickShape(panel.items, p, view.zoom);
+  function pick(p: Point, deep = false, step = false) {
+    const leaf = pickShape(panel.items, p, view.zoom);
+    if (!leaf || deep) return leaf;
+    const index = new Map(panel.items.map((s) => [s.id, s]));
+    const path = [leaf];
+    while (path[0]!.parent) {
+      const parent = index.get(path[0]!.parent!);
+      if (!parent) break;
+      path.unshift(parent);
+    }
+    const i = path.findIndex((s) => panel.selected.includes(s.id));
+    if (i >= 0) return path[Math.min(path.length - 1, i + (step ? 1 : 0))];
+    const sibling = chosen()[0]?.parent;
+    return (sibling && path.find((s) => s.parent === sibling)) || path[0];
   }
   function selection(id: string, shift: boolean) {
     const hit = expand(panel.items, [id]);
@@ -580,7 +599,7 @@ export function mountBoard(
         handle = handles(one, view.zoom).find(
           (h) => Math.hypot(h.x - start.x, h.y - start.y) * view.zoom <= 7,
         );
-      const item = pick(start);
+      const item = pick(start, e.ctrlKey || e.metaKey);
       if (handle) {
         kind = handle.u ? "resize" : "rotate";
         base = handle.u ? [one!] : subtree();
@@ -749,6 +768,9 @@ export function mountBoard(
     draw();
   }
   function frameSelection() {
+    wrapSelection("frame");
+  }
+  function wrapSelection(type: "frame" | "group") {
     if (!writable() || drag || input) return;
     const items = chosen();
     if (
@@ -756,7 +778,7 @@ export function mountBoard(
       items.some((s) => (s.parent || "") !== (items[0]!.parent || ""))
     )
       return;
-    const box = makeFrame(items);
+    const box = fitted({ ...makeFrame(items), type }, items);
     doc.transact(() => {
       store.add([box]);
       store.change(
@@ -772,7 +794,7 @@ export function mountBoard(
     const items = chosen(),
       box = items[0];
     if (!box) return;
-    if (items.length === 1 && box.type === "frame") {
+    if (items.length === 1 && container(box)) {
       const kids = panel.items.filter((s) => s.parent === box.id);
       doc.transact(() => {
         store.change(
@@ -789,23 +811,10 @@ export function mountBoard(
     if (!writable() || drag || input) return;
     const items = chosen();
     if (!items.length) return;
-    if (mode === "group" || mode === "ungroup") {
-      if (
-        mode === "group" &&
-        (items.length < 2 ||
-          items.some(
-            (s) =>
-              (s.parent || "") !== (items[0]!.parent || "") ||
-              s.type === "frame",
-          ))
-      )
-        return;
-      const group = mode === "group" ? crypto.randomUUID() : "";
-      store.change(
-        items,
-        items.map((s) => ({ ...s, group })),
-      );
-    } else {
+    if (mode === "group") {
+      if (items.length >= 2) wrapSelection("group");
+    } else if (mode === "ungroup") unframe();
+    else {
       const aligned = arrange(items, mode);
       const offsets = new Map(
         items.map((s, i) => [
@@ -952,6 +961,18 @@ export function mountBoard(
       undo(e.shiftKey || e.code === "KeyY");
       return;
     }
+    if (e.key === "Enter" && e.target === canvas && !drag) {
+      const first = chosen()[0];
+      if (!first) return;
+      const next = e.shiftKey
+        ? panel.items.find((s) => s.id === first.parent)
+        : panel.items.find((s) => s.parent === first.id);
+      if (next) {
+        e.preventDefault();
+        publish({ selected: [next.id] });
+      }
+      return;
+    }
     if (mod && e.code === "Digit0") {
       e.preventDefault();
       zoom(1);
@@ -1007,8 +1028,10 @@ export function mountBoard(
     if (drag?.id === e.pointerId) cancel();
   };
   canvas.ondblclick = (e) => {
-    const item = pick(world(view, pos(e)));
-    if (panel.tool === "select" && item?.type === "text") edit(item);
+    const item = pick(world(view, pos(e)), e.ctrlKey || e.metaKey, true);
+    if (panel.tool !== "select" || !item) return;
+    if (item.type === "text" && panel.selected.includes(item.id)) edit(item);
+    else publish({ selected: [item.id] });
   };
   canvas.addEventListener("wheel", wheel, { passive: false });
   window.addEventListener("keydown", key);
@@ -1050,7 +1073,7 @@ export function mountBoard(
       if (!writable() || drag || input) return;
       if (
         parent &&
-        (!panel.items.some((s) => s.id === parent && s.type === "frame") ||
+        (!panel.items.some((s) => s.id === parent && container(s)) ||
           subtree().some((s) => s.id === parent))
       )
         return;

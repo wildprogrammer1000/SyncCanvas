@@ -157,8 +157,7 @@ test("이미지 검증, 그룹·멘션·해결, 열람 링크와 모바일 확�
     await click("위쪽 정렬");
     await click("그룹화");
     await page.keyboard.press("Escape");
-    await click("사각형 1");
-    await page.getByText("2개 선택").waitFor();
+    await page.locator(".layers button").filter({ hasText: "그룹" }).click();
     await click("그룹 해제");
     await click("사각형 2");
     await click("초록");
