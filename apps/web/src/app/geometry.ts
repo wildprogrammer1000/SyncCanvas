@@ -1,0 +1,120 @@
+export type Point = { x: number; y: number };
+export type View = Point & { zoom: number };
+export type Kind = "rect" | "circle" | "line" | "text";
+export type Shape = Point & {
+  id: string;
+  type: Kind;
+  w: number;
+  h: number;
+  angle: number;
+  order: number;
+  color: string;
+  text: string;
+};
+export const labels = {
+  circle: "원",
+  rect: "사각형",
+  line: "선",
+  text: "텍스트",
+};
+export const origin: View = { x: 0, y: 0, zoom: 1 };
+export const screen = (v: View, p: Point) => ({
+  x: v.x + v.zoom * p.x,
+  y: v.y + v.zoom * p.y,
+});
+export const world = (v: View, p: Point) => ({
+  x: (p.x - v.x) / v.zoom,
+  y: (p.y - v.y) / v.zoom,
+});
+export function zoomAt(v: View, p: Point, scale: number) {
+  const zoom = Math.min(4, Math.max(0.01, scale)),
+    a = world(v, p);
+  return { zoom, x: p.x - a.x * zoom, y: p.y - a.y * zoom };
+}
+export function turn(x: number, y: number, a: number) {
+  return {
+    x: x * Math.cos(a) - y * Math.sin(a),
+    y: x * Math.sin(a) + y * Math.cos(a),
+  };
+}
+export function local(s: Shape, p: Point) {
+  return turn(p.x - s.x, p.y - s.y, -s.angle);
+}
+export function absolute(s: Shape, x: number, y: number) {
+  const d = turn(x, y, s.angle);
+  return { x: s.x + d.x, y: s.y + d.y };
+}
+export function hit(s: Shape, p: Point, z: number) {
+  const { x, y } = local(s, p);
+  if (s.type === "line")
+    return Math.hypot(Math.max(0, Math.abs(x) - s.w / 2), y) <= 1.5 + 5 / z;
+  if (s.type === "circle") return Math.hypot((2 * x) / s.w, (2 * y) / s.h) <= 1;
+  return Math.abs(x) <= s.w / 2 && Math.abs(y) <= s.h / 2;
+}
+export function handles(s: Shape, z: number) {
+  const corners =
+    s.type === "line"
+      ? ([
+          [-1, 0],
+          [1, 0],
+        ] as const)
+      : ([
+          [-1, -1],
+          [1, -1],
+          [1, 1],
+          [-1, 1],
+        ] as const);
+  return [
+    ...corners.map(([u, v]) => ({
+      u,
+      v,
+      ...absolute(s, (u * s.w) / 2, (v * s.h) / 2),
+    })),
+    { u: 0, v: 0, ...absolute(s, 0, -s.h / 2 - 26 / z) },
+  ];
+}
+export function resizeShape(s: Shape, p: Point, u: number, v: number) {
+  const anchor = absolute(s, (-u * s.w) / 2, (-v * s.h) / 2);
+  const dx = p.x - anchor.x,
+    dy = p.y - anchor.y;
+  if (s.type === "line")
+    return {
+      ...s,
+      x: anchor.x + dx / 2,
+      y: anchor.y + dy / 2,
+      w: Math.max(2, Math.hypot(dx, dy)),
+      angle: Math.atan2(dy * u, dx * u),
+    };
+  const q = turn(dx, dy, -s.angle),
+    w = Math.max(6, q.x * u),
+    h = Math.max(6, q.y * v);
+  const d = turn((w * u) / 2, (h * v) / 2, s.angle);
+  return { ...s, w, h, x: anchor.x + d.x, y: anchor.y + d.y };
+}
+export function fit(items: Shape[], width: number, height: number) {
+  if (!items.length) return origin;
+  let l = Infinity,
+    t = Infinity,
+    r = -Infinity,
+    b = -Infinity;
+  for (const s of items) {
+    const c = Math.abs(Math.cos(s.angle)),
+      a = Math.abs(Math.sin(s.angle));
+    const w = (c * s.w + a * s.h) / 2,
+      h = (a * s.w + c * s.h) / 2;
+    l = Math.min(l, s.x - w);
+    r = Math.max(r, s.x + w);
+    t = Math.min(t, s.y - h);
+    b = Math.max(b, s.y + h);
+  }
+  const zoom = Math.min(
+    4,
+    Math.max(1, width - 200) / (r - l),
+    Math.max(1, height - 144) / (b - t),
+  );
+  return {
+    zoom,
+    x: width / 2 - ((l + r) * zoom) / 2,
+    y: height / 2 - ((t + b) * zoom) / 2,
+  };
+}
