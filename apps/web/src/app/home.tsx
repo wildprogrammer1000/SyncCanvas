@@ -204,6 +204,7 @@ export default function Page() {
     return (
       <Editor
         generation={board.generation}
+        member={!!board.workspaceId}
         name={board.id}
         title={board.name}
         username={board.username}
