@@ -7,6 +7,11 @@ export const publicPages = {
     description:
       "SyncCanvas에서 도형과 텍스트로 아이디어를 정리하세요. 팀원의 커서를 보며 실시간으로 공동 편집하고, 링크로 보드를 공유할 수 있습니다.",
   },
+  "/docs": {
+    title: "기술 문서 | SyncCanvas",
+    description:
+      "SyncCanvas 시스템 다이어그램, 아키텍처 결정 기록(ADR), API 설계서와 데이터 모델을 살펴보세요.",
+  },
   "/pricing": {
     title: "요금제 비교 | SyncCanvas",
     description:

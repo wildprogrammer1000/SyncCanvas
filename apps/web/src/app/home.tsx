@@ -340,6 +340,7 @@ export default function Page() {
                 </button>
                 <a href="/pricing">요금제</a>
                 <a href="/?demo=1">데모 체험</a>
+                <a href="/docs">기술 문서</a>
               </div>
             </>
           ) : screen === "invite" ? (

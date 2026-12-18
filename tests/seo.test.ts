@@ -9,9 +9,9 @@ async function read(route: string) {
 }
 test("공개 페이지: 검색 메타데이터, 공유 이미지, 파비콘과 사이트맵", async () => {
   const sitemap = await read("/sitemap.xml");
-  expect(sitemap.match(/<loc>/g)).toHaveLength(2);
+  expect(sitemap.match(/<loc>/g)).toHaveLength(3);
   expect(await read("/robots.txt")).toContain("/sitemap.xml");
-  for (const route of ["/", "/pricing"]) {
+  for (const route of ["/", "/pricing", "/docs"]) {
     const html = await read(route);
     expect(html).toContain('rel="canonical"');
     expect(html).toContain('name="description"');

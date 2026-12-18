@@ -2,6 +2,7 @@ import { clearOffline } from "./offline";
 import { Modal } from "./modal";
 import { useState, useEffect, useRef } from "react";
 import {
+  BookOpen,
   CreditCard,
   Info,
   X,
@@ -267,6 +268,10 @@ export function Dashboard({ account }: { account: Account }) {
             {space.id && (
               <span className="seats right">{plans[space.plan].name}</span>
             )}
+          </a>
+          <a className="billing-link" href="/docs">
+            <BookOpen size={17} />
+            기술 문서
           </a>
           <button onClick={() => open("새 워크스페이스")}>
             <Plus size={16} />새 워크스페이스

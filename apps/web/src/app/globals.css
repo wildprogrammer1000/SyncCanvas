@@ -98,6 +98,10 @@ nav,
 .login > div:first-child {
   padding: 56px;
 }
+.login .auth + .row {
+  flex-wrap: wrap;
+  white-space: nowrap;
+}
 .login p {
   margin-bottom: 28px;
 }
