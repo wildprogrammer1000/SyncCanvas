@@ -131,7 +131,7 @@ export const models = [
   [
     "User",
     "id",
-    "username은 고유하며 password에는 솔트과 scrypt 결과를 저장한다.",
+    "username은 고유하며 password에는 솔트와 scrypt 결과를 저장한다.",
   ],
   [
     "Session",
