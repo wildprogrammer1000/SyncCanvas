@@ -50,11 +50,9 @@ jobs:
         id: publish
         env:
           GH_TOKEN: ${{ github.token }}
-          GOOGLE_SITE_VERIFICATION: ${{ vars.GOOGLE_SITE_VERIFICATION }}
-          NAVER_SITE_VERIFICATION: ${{ vars.NAVER_SITE_VERIFICATION }}
         run: |
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker buildx build --build-arg GOOGLE_SITE_VERIFICATION --build-arg NAVER_SITE_VERIFICATION --push --metadata-file "$RUNNER_TEMP/image.json" \
+          docker buildx build --push --metadata-file "$RUNNER_TEMP/image.json" \
             -t "ghcr.io/wildprogrammer1000/synccanvas:$GITHUB_SHA" -f deploy/Dockerfile .
           echo "digest=$(jq -er '."containerimage.digest"' "$RUNNER_TEMP/image.json")" >> "$GITHUB_OUTPUT"
       - name: Check the published digest in disposable Compose

@@ -74,7 +74,7 @@ pnpm dev
 
 배포 시 웹 앱의 빌드 및 실행 환경에 `SITE_URL`을 실제 공개 주소(프로토콜 포함)로 설정하세요. 기본값은 `http://127.0.0.1:3100`입니다. 주소 변경 후 다시 빌드하면 사이트맵, robots.txt, 대표 URL, 공유 이미지 주소에 반영됩니다. 검색 대상은 홈, [주요 기능](https://synccanvas.seungjuh.com/features), [사용 가이드](https://synccanvas.seungjuh.com/guide), 기술 문서와 요금제입니다. 로그인·회원가입·대시보드·보드·초대·데모·워크스페이스별 요금제·결제에는 noindex를 적용합니다. 로그인 세션이 있는 탭에서 홈을 방문하면 대시보드로 이동합니다.
 
-**검색엔진 소유 확인** — Google Search Console의 URL 접두어 속성과 네이버 서치어드바이저에 `https://synccanvas.seungjuh.com/`을 등록합니다. HTML 태그 방식으로 발급된 공개 content 값만 GitHub Actions 저장소 변수 `GOOGLE_SITE_VERIFICATION`, `NAVER_SITE_VERIFICATION`에 각각 입력합니다. 빌드 시 주입하므로 변경 후에는 새 이미지를 배포하세요. 운영 홈 소스에서 태그를 확인하고 각 콘솔에서 인증을 완료한 뒤 [사이트맵](https://synccanvas.seungjuh.com/sitemap.xml)을 제출합니다. URL 검사에서 홈과 공개 페이지 수집 상태를 확인하세요.
+**검색엔진 소유 확인** — Google Search Console과 네이버 서치어드바이저가 발급한 HTML 파일을 [Nginx 설정](deploy/nginx.conf)의 두 전용 경로에서 원문 그대로 제공합니다. 재인증을 위해 배포 후에도 두 경로를 유지하세요. 각 콘솔에서 [사이트맵](https://synccanvas.seungjuh.com/sitemap.xml) 처리 결과와 URL별 색인 상태를 확인할 수 있습니다.
 
 로컬 개발용입니다. 공개 배포 전 HTTPS/WSS, 세션 보호, 요청 제한 및 공개 데모 격리 정책을 점검하세요. DB 변경에는 Prisma 마이그레이션을 사용합니다.
 
