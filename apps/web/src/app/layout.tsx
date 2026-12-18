@@ -1,3 +1,4 @@
+import Analytics from "./analytics";
 import "./globals.css";
 import { site } from "./seo";
 export const metadata = {
@@ -9,7 +10,10 @@ export const viewport = { themeColor: "#5946df" };
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="ko">
-      <body>{children}</body>
+      <body>
+        {children}
+        <Analytics />
+      </body>
     </html>
   );
 }
