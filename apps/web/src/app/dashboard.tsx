@@ -216,7 +216,7 @@ export function Dashboard({ account }: { account: Account }) {
                   "로그아웃했습니다. 오프라인 사본이 남아 있을 수 있으니 다른 탭을 닫고 이 사이트의 저장 데이터를 삭제하세요.",
                 );
               }
-              location.replace("/");
+              location.replace("/login");
             } catch (e) {
               setError(message(e));
             }

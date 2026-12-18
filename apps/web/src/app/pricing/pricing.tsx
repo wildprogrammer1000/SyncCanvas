@@ -26,7 +26,10 @@ export default function Pricing() {
   const { space, account, annual, ready, error } = billing;
   return (
     <div className="billing">
-      <BillingHeader back="/" label={account ? "내 보드" : "로그인"} />
+      <BillingHeader
+        back={account ? "/dashboard" : "/login"}
+        label={account ? "내 보드" : "로그인"}
+      />
       <main className="pricing">
         <h1>우리 팀에 맞는 요금제</h1>
         <p>

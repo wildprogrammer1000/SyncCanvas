@@ -148,7 +148,7 @@ export function Demo() {
         <section className="login">
           <div>
             <Brand />
-            <a className="back" href="/">
+            <a className="back" href="/login">
               계정 로그인으로 돌아가기
             </a>
             <h1>{board ? "공유 보드 열기" : "데모 로그인"}</h1>

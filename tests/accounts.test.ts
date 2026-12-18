@@ -9,7 +9,8 @@ const username = () => crypto.randomUUID().replaceAll("-", "").slice(0, 20);
 const password = crypto.randomUUID();
 async function register(p: Page, addr: string) {
   await p.goto(home);
-  await button(p, "회원가입").click();
+  await p.getByRole("link", { name: "회원가입", exact: true }).click();
+  await p.waitForURL(home + "/register");
   await p.getByLabel("아이디").fill(addr);
   await button(p, "중복 확인").click();
   await p.getByText("사용 가능한 아이디입니다.").waitFor();
@@ -248,7 +249,8 @@ test("아이디 대소문자 중복, 동시 가입, 입력 변경 시 재확인"
   try {
     const p = await browser.newPage();
     await p.goto(home);
-    await button(p, "회원가입").click();
+    await p.getByRole("link", { name: "회원가입", exact: true }).click();
+    await p.waitForURL(home + "/register");
     const field = p.getByLabel("아이디", { exact: true });
     await field.fill(id.toUpperCase());
     await button(p, "중복 확인").click();
