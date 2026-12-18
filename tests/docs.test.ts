@@ -6,7 +6,10 @@ test("기술 문서: 비회원 진입, 목차 이동과 모바일 열람", async
   try {
     const page = await browser.newPage();
     await page.goto(process.env.TEST_WEB_URL || "http://127.0.0.1:3100");
-    await page.getByRole("link", { name: "기술 문서" }).click();
+    await page
+      .getByRole("navigation", { name: "주 메뉴" })
+      .getByRole("link", { name: "기술 문서" })
+      .click();
     await page.getByRole("heading", { name: "시스템 다이어그램" }).waitFor();
     for (const width of [1280, 320]) {
       await page.setViewportSize({ width, height: 800 });

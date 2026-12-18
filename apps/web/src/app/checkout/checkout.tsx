@@ -91,7 +91,7 @@ export default function Checkout() {
       setBusy(false);
     }
   }
-  const next = space ? "/" : "/?demo=1";
+  const next = space ? "/dashboard" : "/?demo=1";
   return (
     <div className="billing">
       <BillingHeader back={back} label="요금제로 돌아가기" />

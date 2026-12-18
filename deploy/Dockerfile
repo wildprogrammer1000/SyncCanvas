@@ -11,6 +11,8 @@ RUN pnpm install --frozen-lockfile
 COPY apps/api/ apps/api/
 COPY apps/web/ apps/web/
 ENV STANDALONE=1 NEXT_TELEMETRY_DISABLED=1 SITE_URL=https://synccanvas.seungjuh.com NEXT_PUBLIC_API_URL=/api NEXT_PUBLIC_WS_URL=wss://synccanvas.seungjuh.com/ws
+ARG GOOGLE_SITE_VERIFICATION
+ARG NAVER_SITE_VERIFICATION
 RUN pnpm db:generate && pnpm build
 # Keep the API dependency tree separate from the traced Next.js runtime.
 WORKDIR /runtime

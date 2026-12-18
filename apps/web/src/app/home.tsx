@@ -12,7 +12,11 @@ import {
 import { cachedBoard } from "./offline";
 import { Dashboard } from "./dashboard";
 
-export default function Page() {
+export default function Home({
+  entry,
+}: {
+  entry?: "login" | "register" | "dashboard";
+}) {
   const [screen, setScreen] = useState<
     "loading" | "demo" | "login" | "list" | "invite" | "board" | "denied"
   >("loading");
@@ -20,7 +24,7 @@ export default function Page() {
     [board, setBoard] = useState<OpenBoard>(),
     [error, setError] = useState("");
   const [guestToken, setGuestToken] = useState<string>();
-  const [register, setRegister] = useState(false),
+  const [register, setRegister] = useState(entry === "register"),
     [busy, setBusy] = useState(false);
   const [mismatch, setMismatch] = useState(false);
   const [username, setUsername] = useState(""),
@@ -80,6 +84,14 @@ export default function Page() {
         ? location.hash.slice(7)
         : null;
     const signedIn = !!sessionStorage.getItem(sessionKey);
+    if (entry && signedIn && entry !== "dashboard") {
+      location.replace("/dashboard");
+      return;
+    }
+    if (!signedIn && entry === "dashboard") {
+      location.replace("/login");
+      return;
+    }
     if (!signedIn && link === null) {
       setScreen("login");
       return;
@@ -149,7 +161,7 @@ export default function Page() {
     return () => {
       live = false;
     };
-  }, [revision]);
+  }, [revision, entry]);
   async function submit(form?: FormData) {
     if (form && register && (!checked || checked !== username)) return;
     if (form && register && form.get("password") !== form.get("confirmation")) {
@@ -174,7 +186,8 @@ export default function Page() {
           });
           if (query.has("seats")) params.set("seats", query.get("seats")!);
           location.replace("/checkout?" + params);
-        } else location.reload();
+        } else if (entry) location.replace("/dashboard");
+        else location.reload();
       } else {
         const { id } = await request<OpenBoard>("/accept", "POST", {
           token: location.hash.slice(8),
@@ -211,8 +224,8 @@ export default function Page() {
         role={roles[board.role]}
         token={guestToken ?? sessionStorage.getItem(sessionKey)!}
         denied={denied}
-        leave={() => location.assign("/")}
-        logout={() => location.assign("/")}
+        leave={() => location.assign(guestToken ? "/" : "/dashboard")}
+        logout={() => location.assign("/login")}
       />
     );
   if (screen === "list" && me) return <Dashboard account={me} />;
@@ -220,7 +233,9 @@ export default function Page() {
     <main className="landing">
       <section className="login">
         <div>
-          <Brand />
+          <a href="/" aria-label="SyncCanvas 홈">
+            <Brand />
+          </a>
           {screen === "login" ? (
             <>
               <h1>{register ? "회원가입" : "로그인"}</h1>
@@ -327,17 +342,23 @@ export default function Page() {
                 </button>
               </form>
               <div className="row">
-                <button
-                  disabled={busy || checking}
-                  onClick={() => {
-                    setRegister(!register);
-                    setMismatch(false);
-                    setChecked("");
-                    setError("");
-                  }}
-                >
-                  {register ? "로그인으로" : "회원가입"}
-                </button>
+                {entry ? (
+                  <a href={register ? "/login" : "/register"}>
+                    {register ? "로그인으로" : "회원가입"}
+                  </a>
+                ) : (
+                  <button
+                    disabled={busy || checking}
+                    onClick={() => {
+                      setRegister(!register);
+                      setMismatch(false);
+                      setChecked("");
+                      setError("");
+                    }}
+                  >
+                    {register ? "로그인으로" : "회원가입"}
+                  </button>
+                )}
                 <a href="/pricing">요금제</a>
                 <a href="/?demo=1">데모 체험</a>
                 <a href="/docs">기술 문서</a>
