@@ -260,7 +260,7 @@ export function Dashboard({ account }: { account: Account }) {
             </button>
           )}
           <a
-            className="billing-link"
+            className="dashboard-link billing-link"
             href={space.id ? "/pricing?space=" + space.id : "/pricing"}
           >
             <CreditCard size={17} />
@@ -269,7 +269,7 @@ export function Dashboard({ account }: { account: Account }) {
               <span className="seats right">{plans[space.plan].name}</span>
             )}
           </a>
-          <a className="billing-link" href="/docs">
+          <a className="dashboard-link" href="/docs">
             <BookOpen size={17} />
             기술 문서
           </a>

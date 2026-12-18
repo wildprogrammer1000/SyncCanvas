@@ -803,7 +803,7 @@ header > b {
 .seat-meter .reserved {
   background: #afa8f2;
 }
-.billing-link {
+.dashboard-link {
   display: flex;
   align-items: center;
   gap: 9px;
@@ -811,7 +811,7 @@ header > b {
   padding: 9px 12px;
   border-radius: 9px;
 }
-.billing-link:hover {
+.dashboard-link:hover {
   background: #eeebff;
 }
 .space-info {
