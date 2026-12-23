@@ -1,4 +1,5 @@
 "use client";
+import { BrandIcon } from "./brand-icon";
 import { Properties } from "./properties";
 import { LayerList } from "./layers";
 import { request, message } from "./api";
@@ -9,7 +10,6 @@ import { useEffect, useRef, useState, useCallback } from "react";
 import {
   Undo2,
   Redo2,
-  Layers,
   Frame,
   ArrowRight,
   MousePointer2,
@@ -53,7 +53,7 @@ const tools = {
 export function Brand() {
   return (
     <strong className="brand">
-      <Layers size={27} />
+      <BrandIcon size={27} />
       SyncCanvas
     </strong>
   );

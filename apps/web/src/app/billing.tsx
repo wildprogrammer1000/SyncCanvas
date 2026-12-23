@@ -1,6 +1,7 @@
 "use client";
+import { BrandIcon } from "./brand-icon";
 import { useEffect, useState } from "react";
-import { ArrowLeft, Layers, FlaskConical } from "lucide-react";
+import { ArrowLeft, FlaskConical } from "lucide-react";
 import { message, request, sessionKey, type Account, type Space } from "./api";
 import plans from "../../../api/src/plans.json";
 import "./billing.css";
@@ -123,7 +124,7 @@ export function BillingHeader({
   return (
     <header>
       <a href="/" className="brand">
-        <Layers size={27} />
+        <BrandIcon size={27} />
         SyncCanvas
       </a>
       <a href={back}>

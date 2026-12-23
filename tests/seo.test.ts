@@ -50,7 +50,8 @@ test("공개 페이지: 검색 메타데이터, 공유 이미지, 파비콘과 �
   }
   for (const asset of [
     "/favicon.ico",
-    "/icon.svg",
+    "/icon.png",
+    "/logo.png",
     "/apple-icon.png",
     "/share.png",
     "/workshop.png",

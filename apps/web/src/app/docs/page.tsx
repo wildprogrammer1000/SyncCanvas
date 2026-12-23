@@ -1,7 +1,7 @@
+import { BrandIcon } from "../brand-icon";
 import {
   ArrowLeft,
   ArrowUpRight,
-  Layers,
   Monitor,
   Server,
   Radio,
@@ -238,7 +238,7 @@ export default function Page() {
       <div className={s.bar}>
         <div>
           <a href="/" className="brand">
-            <Layers size={26} />
+            <BrandIcon size={26} />
             SyncCanvas
           </a>
           <span>기술 문서</span>
