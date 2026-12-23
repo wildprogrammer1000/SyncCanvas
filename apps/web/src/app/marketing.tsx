@@ -1,6 +1,6 @@
+import { BrandIcon } from "./brand-icon";
 import {
   ArrowRight,
-  Layers,
   MousePointer2,
   MessagesSquare,
   History,
@@ -49,7 +49,7 @@ export function PublicLayout({ children }: { children: React.ReactNode }) {
     <div className={s.site}>
       <div className={s.top} role="navigation" aria-label="주 메뉴">
         <a href="/" className="brand">
-          <Layers size={28} />
+          <BrandIcon size={28} />
           SyncCanvas
         </a>
         <div className={s.links}>

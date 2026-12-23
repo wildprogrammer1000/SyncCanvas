@@ -54,9 +54,9 @@ button.primary:hover,
   font-size: 20px;
   letter-spacing: -0.8px;
 }
-.brand svg {
-  color: var(--accent);
-  stroke-width: 2.6;
+.brand img {
+  flex: none;
+  border-radius: 23%;
 }
 h1 {
   font-size: 27px;
