@@ -25,7 +25,7 @@
 
 - 로그인 보드의 POST /boards/:board/assets는 편집 권한, GET /boards/:board/assets/:id는 열람 이상 권한이 필요하다. PNG·JPEG·정적 WebP, 5 MiB 이하, 최대 1,600만 화소를 지원한다. MIME과 실제 형식, 디코딩 가능 여부를 검사한다. 공개 운영 데모의 익명 업로드는 차단한다.
 - 원본은 [S3 저장소](../apps/api/src/asset-storage.ts)에 보드별로 저장하며 문서에는 SHA-256 기반 자산 ID만 둔다. 같은 원본을 재사용하고 실행 취소 및 복원을 위해 객체 삭제 시 바로 지우지 않는다. API가 권한 확인 후 CloudFront로 조회한다. 이전 디스크 데이터는 읽기 전용이다.
-- [운영 설정](../README.md#이미지-저장소--s3와-cloudfront)과 [Nginx](../deploy/nginx.conf)의 업로드 제한(멀티파트 포함 6 MiB)을 서버에도 반영한다.
+- [운영 설정](../GUIDE.md#이미지-저장소--s3와-cloudfront)과 [Nginx](../deploy/nginx.conf)의 업로드 제한(멀티파트 포함 6 MiB)을 서버에도 반영한다.
 
 ## 검증 기록
 
